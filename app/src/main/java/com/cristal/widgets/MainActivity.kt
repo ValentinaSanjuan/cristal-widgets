@@ -5,24 +5,23 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import com.cristal.widgets.data.WidgetKind
+import com.cristal.widgets.ui.CristalApp
 import com.cristal.widgets.ui.CristalTheme
-import com.cristal.widgets.ui.SettingsScreen
+import com.cristal.widgets.ui.Screen
 
 class MainActivity : ComponentActivity() {
 
-    private val tab = mutableIntStateOf(TAB_STYLE)
+    private val screen = mutableStateOf<Screen>(Screen.Home)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        tab.intValue = intent.getIntExtra(EXTRA_TAB, TAB_STYLE)
+        screenFrom(intent)?.let { screen.value = it }
         setContent {
             CristalTheme {
-                SettingsScreen(
-                    selectedTab = tab.intValue,
-                    onTabChange = { tab.intValue = it },
-                )
+                CristalApp(screen.value) { screen.value = it }
             }
         }
     }
@@ -30,7 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        tab.intValue = intent.getIntExtra(EXTRA_TAB, tab.intValue)
+        screenFrom(intent)?.let { screen.value = it }
     }
 
     override fun onResume() {
@@ -39,13 +38,12 @@ class MainActivity : ComponentActivity() {
         WidgetSync.requestUpdate(this, 0)
     }
 
+    private fun screenFrom(intent: Intent?): Screen? {
+        val key = intent?.getStringExtra(EXTRA_WIDGET) ?: return null
+        return WidgetKind.entries.firstOrNull { it.key == key }?.let { Screen.Detail(it) }
+    }
+
     companion object {
-        const val EXTRA_TAB = "tab"
-        const val TAB_STYLE = 0
-        const val TAB_CLOCK = 1
-        const val TAB_WEATHER = 2
-        const val TAB_BATTERY = 3
-        const val TAB_CALENDAR = 4
-        const val TAB_NOTES = 5
+        const val EXTRA_WIDGET = "widget"
     }
 }

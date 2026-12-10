@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.BatteryManager
+import android.os.PowerManager
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 import java.time.Instant
@@ -16,7 +17,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-data class BatteryInfo(val level: Int, val charging: Boolean)
+data class BatteryInfo(val level: Int, val charging: Boolean, val powerSave: Boolean = false)
 
 object BatteryReader {
     fun read(context: Context): BatteryInfo {
@@ -33,7 +34,8 @@ object BatteryReader {
             charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                 status == BatteryManager.BATTERY_STATUS_FULL
         }
-        return BatteryInfo(level.coerceIn(0, 100), charging)
+        val powerSave = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode ?: false
+        return BatteryInfo(level.coerceIn(0, 100), charging, powerSave)
     }
 }
 

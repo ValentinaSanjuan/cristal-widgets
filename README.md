@@ -1,16 +1,20 @@
 # Cristal Widgets ✨
 
-Widgets transparentes con estilo de cristal líquido para Android. Todo se puede ajustar: opacidad, reflejo, borde, esquinas, color del cristal, color y tamaño del texto.
+Widgets transparentes con estilo iOS y cristal líquido para Android. Cada widget se dibuja con el mismo cuidado que en iOS: tipografía, iconos multicolor, márgenes y tamaños pequeño, mediano y grande.
 
 | Widget | Qué muestra | Al tocarlo |
 |---|---|---|
-| 🕒 **Reloj** | Hora (12/24 h, con o sin segundos) y fecha | Abre tus alarmas |
-| 🌤️ **Clima** | Temperatura, estado, máx/mín, sensación, humedad, viento | Lo actualiza |
-| 🔋 **Batería** | Porcentaje, barra de color y si está cargando | Lo actualiza |
-| 📅 **Calendario** | Tus próximos eventos | Abre el calendario |
-| 📝 **Notas** | Notas rápidas | Toca una nota para tacharla, ＋ para añadir |
+| 🕒 **Reloj** | Digital (fecha arriba o abajo, 12/24 h, segundos) o analógico con esfera de cristal, clara u oscura | Abre tus alarmas |
+| 🌤️ **Clima** | Ciudad, temperatura, estado, máx./mín., pronóstico por horas (mediano) y por días (grande), fondo de cielo opcional | Lo actualiza |
+| 🔋 **Batería** | Anillo de carga como en iOS, porcentaje, rayo al cargar, amarillo en ahorro de energía | Lo actualiza |
+| 📅 **Calendario** | Día en grande, próximos eventos y el mes completo (grande) | Abre el calendario |
+| 📝 **Notas** | Lista tipo Recordatorios: toca una nota para marcarla | Marca la nota / ＋ abre la app |
 
-Todos los widgets se pueden **redimensionar** y se acomodan solos al tamaño que les des.
+**Personalización por widget:** 20 familias de fuentes (moderna tipo iOS, redondas, serif, y retro/cuadradas: Tecno, Píxel, Arcade, Futuro, Industrial, Terminal, Art déco…), grosor, tamaño del texto, color libre o **texto de cristal** (translúcido con brillo), y color de acento.
+
+**Cristal (para todos):** opacidad, reflejo, borde brillante, esquinas, color y estilos rápidos (Cristal, Claro, Escarcha, Ahumado, Invisible).
+
+La app muestra una vista previa exacta de cada widget sobre un fondo de prueba (puedes usar una foto tuya) y tiene un botón para añadirlo directamente a la pantalla de inicio.
 
 ## Descargar e instalar
 
@@ -19,7 +23,7 @@ Todos los widgets se pueden **redimensionar** y se acomodan solos al tamaño que
 3. Ábrelo. Android te pedirá permiso para instalar apps de fuentes desconocidas: concédelo al navegador o al gestor de archivos.
 4. Abre **Cristal Widgets**, ajusta el estilo y luego añade los widgets: mantén presionado un espacio vacío de la pantalla de inicio → **Widgets** → **Cristal Widgets**.
 
-Requiere Android 8.0 o superior.
+Requiere Android 8.0 o superior. El segundero del reloj analógico necesita Android 12.
 
 ## Sobre el efecto de cristal
 
@@ -73,25 +77,31 @@ Y en GitHub ve a **Settings → Secrets and variables → Actions** y crea estos
 
 Guarda `cristal.jks` en un lugar seguro y **nunca lo subas al repositorio** (el `.gitignore` ya lo excluye). Si lo pierdes, no podrás publicar actualizaciones que se instalen encima.
 
+## Fuentes
+
+Todas las fuentes son libres (SIL Open Font License 1.1) y van recortadas a caracteres latinos para que la app pese poco. Sus licencias están en `app/src/main/assets/licenses/` y en **Acerca de** dentro de la app. Lora y Anonymous Pro se renombraron a "Cristal Serif" y "Cristal Mono" porque su licencia lo pide para versiones modificadas.
+
+Para añadir una fuente: ponla en `tools/fonts.py`, ejecuta `python3 tools/fonts.py app/src/main/res/font` y luego `python3 tools/gen.py` (crea el layout del reloj y el catálogo).
+
 ## Estructura del código
 
 ```
 app/src/main/java/com/cristal/widgets/
 ├── glass/GlassRenderer.kt     ← dibuja el cristal (aquí se cambia el efecto)
-├── widgets/                   ← un archivo por widget (Jetpack Glance)
-├── data/                      ← ajustes, clima, batería y calendario
-├── ui/                        ← pantalla de ajustes (Jetpack Compose)
+├── render/                    ← dibuja cada widget (texto de cristal, iconos, diseños iOS)
+├── widgets/Widgets.kt         ← los 5 widgets (Jetpack Glance)
+├── data/                      ← ajustes, fuentes, clima, batería y calendario
+├── ui/                        ← la app estilo iOS (Jetpack Compose)
 ├── work/RefreshWorker.kt      ← actualización periódica
 └── WidgetSync.kt              ← avisa a los widgets cuando algo cambia
 ```
 
-¿Quieres un widget nuevo? Copia uno de `widgets/`, regístralo en `AndroidManifest.xml`, crea su archivo en `res/xml/` y añádelo a `WidgetSync.updateNow`.
+¿Quieres un widget nuevo? Crea su dibujo en `render/`, su clase en `widgets/Widgets.kt`, regístralo en `AndroidManifest.xml` y `res/xml/`, y añádelo a `WidgetKind` y a `WidgetSync.updateNow`.
 
 ## Ideas para próximas versiones
 
 - Ubicación automática para el clima
-- Estilo distinto para cada widget
-- Pronóstico de varios días
+- Varias copias del mismo widget con estilos distintos
 - Widget de música / reproducción actual
 
 ## Licencia

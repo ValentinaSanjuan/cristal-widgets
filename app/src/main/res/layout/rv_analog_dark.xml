@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generado por tools/gen.py. La esfera se dibuja en la imagen de fondo; aquí sólo van las manecillas. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="12dp">
+
+    <AnalogClock
+        android:id="@+id/analog"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:dial="@drawable/dial_empty"
+        android:hand_hour="@drawable/hand_hour_white"
+        android:hand_minute="@drawable/hand_minute_white"
+        android:hand_second="@drawable/hand_second" />
+</FrameLayout>
