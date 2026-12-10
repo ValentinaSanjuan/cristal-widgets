@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cristal Widgets</string>
+    <string name="clock_label">Cristal · Reloj</string>
+    <string name="clock_desc">Hora y fecha sobre cristal transparente</string>
+    <string name="weather_label">Cristal · Clima</string>
+    <string name="weather_desc">Clima actual de tu ciudad (Open-Meteo)</string>
+    <string name="battery_label">Cristal · Batería</string>
+    <string name="battery_desc">Nivel de batería y estado de carga</string>
+    <string name="calendar_label">Cristal · Calendario</string>
+    <string name="calendar_desc">Tus próximos eventos</string>
+    <string name="notes_label">Cristal · Notas</string>
+    <string name="notes_desc">Notas rápidas que puedes tachar con un toque</string>
+</resources>
