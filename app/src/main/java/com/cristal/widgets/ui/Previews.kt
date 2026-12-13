@@ -38,6 +38,7 @@ import com.cristal.widgets.data.BatteryReader
 import com.cristal.widgets.data.CalEvent
 import com.cristal.widgets.data.CalendarRepository
 import com.cristal.widgets.data.Note
+import com.cristal.widgets.data.PhotoStore
 import com.cristal.widgets.data.Prefs
 import com.cristal.widgets.data.WeatherData
 import com.cristal.widgets.data.WidgetKind
@@ -45,6 +46,7 @@ import com.cristal.widgets.render.BatteryRender
 import com.cristal.widgets.render.CalendarRender
 import com.cristal.widgets.render.ClockRender
 import com.cristal.widgets.render.NotesRender
+import com.cristal.widgets.render.PhotoRender
 import com.cristal.widgets.render.WeatherRender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -151,6 +153,7 @@ fun renderPreview(context: Context, prefs: Prefs, kind: WidgetKind, size: Previe
         },
     )
     WidgetKind.NOTES -> NotesRender.preview(context, prefs, size.w, size.h, prefs.notes().ifEmpty { sampleNotes })
+    WidgetKind.PHOTO -> PhotoRender.render(context, prefs, size.w, size.h, PhotoStore.current(context, prefs))
 }
 
 /**

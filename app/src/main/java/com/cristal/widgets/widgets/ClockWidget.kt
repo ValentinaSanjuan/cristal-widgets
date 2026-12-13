@@ -10,11 +10,12 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
-import android.provider.AlarmClock
+import android.net.Uri
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.RemoteViews
+import com.cristal.widgets.MainActivity
 import com.cristal.widgets.R
 import com.cristal.widgets.data.Prefs
 import com.cristal.widgets.data.TextMode
@@ -111,7 +112,7 @@ object ClockTicker {
             }
             else -> textClockViews(context, prefs, w, h)
         }
-        views.setOnClickPendingIntent(R.id.clock_root, alarmsIntent(context))
+        views.setOnClickPendingIntent(R.id.clock_root, appIntent(context))
         manager.updateAppWidget(id, views)
     }
 
@@ -148,9 +149,13 @@ object ClockTicker {
         }
     }
 
-    private fun alarmsIntent(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 0,
-        Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    /** Por ahora, tocar el reloj abre Cristal Widgets en sus ajustes. */
+    private fun appIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 10,
+        Intent(context, MainActivity::class.java)
+            .setData(Uri.parse("cristal://widget/clock"))
+            .putExtra(MainActivity.EXTRA_WIDGET, "clock")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

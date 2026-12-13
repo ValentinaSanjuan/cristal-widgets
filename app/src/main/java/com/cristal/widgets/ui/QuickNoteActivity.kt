@@ -2,6 +2,7 @@ package com.cristal.widgets.ui
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -56,7 +57,10 @@ class QuickNoteActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         val prefs = Prefs(this)
         val notes = prefs.notes()
         val index = intent.getIntExtra(EXTRA_INDEX, -1).takeIf { it in notes.indices } ?: -1
@@ -145,7 +149,7 @@ private fun QuickNoteSheet(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(ios.group)
+                    .background(ios.sheet)
                     .clickable(remember { MutableInteractionSource() }, indication = null) {}
                     .navigationBarsPadding()
                     .imePadding()

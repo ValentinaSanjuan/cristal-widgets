@@ -58,7 +58,7 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Screen) -> Unit) {
 
     LazyColumn(
         Modifier.fillMaxSize().background(ios.background),
-        contentPadding = PaddingValues(bottom = 40.dp),
+        contentPadding = PaddingValues(bottom = NavBarSpace),
     ) {
         item { LargeTitle("Widgets", "Desliza para verlos y toca para personalizar") }
 
@@ -119,17 +119,9 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Screen) -> Unit) {
             }
         }
         item {
-            Group(header = "General") {
-                NavCell("Cristal", subtitle = "Opacidad, brillo, borde y esquinas",
-                    leading = { SettingsIcon("◐", Color(0xFF0A84FF)) }) { onNavigate(Screen.Glass) }
-                Separator(58.dp)
-                NavCell("Acerca de", leading = { SettingsIcon("i", Color(0xFF8E8E93)) }) { onNavigate(Screen.About) }
-            }
-        }
-        item {
             Group(
                 header = "Fondo de prueba",
-                footer = "Sólo cambia el fondo de las vistas previas. Elige una foto parecida a tu fondo de pantalla para ver cómo quedará.",
+                footer = "Cambia el fondo de las vistas previas y de toda la app. Elige una foto parecida a tu fondo de pantalla para ver cómo quedarán los widgets.",
             ) { WallpaperPicker(prefs) }
         }
         item { Spacer(Modifier.navigationBarsPadding()) }
@@ -142,6 +134,7 @@ private fun symbolFor(kind: WidgetKind) = when (kind) {
     WidgetKind.BATTERY -> "▮"
     WidgetKind.CALENDAR -> "▦"
     WidgetKind.NOTES -> "✓"
+    WidgetKind.PHOTO -> "▣"
 }
 
 private fun colorFor(kind: WidgetKind) = when (kind) {
@@ -150,6 +143,7 @@ private fun colorFor(kind: WidgetKind) = when (kind) {
     WidgetKind.BATTERY -> Color(0xFF34C759)
     WidgetKind.CALENDAR -> Color(0xFFFF3B30)
     WidgetKind.NOTES -> Color(0xFFFF9500)
+    WidgetKind.PHOTO -> Color(0xFFBF5AF2)
 }
 
 @Composable

@@ -19,6 +19,7 @@ enum class WidgetKind(val key: String, val title: String, val subtitle: String) 
     BATTERY("battery", "Batería", "Nivel y estado de carga"),
     CALENDAR("calendar", "Calendario", "Fecha y próximos eventos"),
     NOTES("notes", "Notas", "Recordatorios que tachas con un toque"),
+    PHOTO("photo", "Fotos", "Imágenes de tu galería"),
 }
 
 object TextMode {
@@ -110,6 +111,7 @@ class Prefs(context: Context) {
     val battery = WidgetLook(store, WidgetKind.BATTERY, "inter", 600, 0xFF30D158.toInt())
     val calendar = WidgetLook(store, WidgetKind.CALENDAR, "inter", 300, 0xFFFF6961.toInt())
     val notes = WidgetLook(store, WidgetKind.NOTES, "inter", 700, 0xFFFFFFFF.toInt())
+    val photo = WidgetLook(store, WidgetKind.PHOTO, "inter", 400, 0xFFFFFFFF.toInt())
 
     fun look(kind: WidgetKind): WidgetLook = when (kind) {
         WidgetKind.CLOCK -> clock
@@ -117,6 +119,7 @@ class Prefs(context: Context) {
         WidgetKind.BATTERY -> battery
         WidgetKind.CALENDAR -> calendar
         WidgetKind.NOTES -> notes
+        WidgetKind.PHOTO -> photo
     }
 
     // ---- Reloj ----
@@ -130,6 +133,8 @@ class Prefs(context: Context) {
     var clockAlign by store.int("clock_align", 0)
     /** 0 = cristal, 1 = clara, 2 = oscura */
     var clockDial by store.int("clock_dial", 0)
+    /** Diseño del reloj digital: 0 = clásico, 1 = apilado, 2 = lateral, 3 = esencial */
+    var clockLayout by store.int("clock_layout", 1)
 
     // ---- Clima ----
     var cityName by store.nullableString("city_name")
@@ -150,6 +155,13 @@ class Prefs(context: Context) {
     // ---- Notas ----
     var notesTitle by store.string("notes_title", "Notas")
     var notesHideDone by store.bool("notes_hide_done", false)
+
+    // ---- Fotos ----
+    /** Cada cuántos minutos cambia la foto (0 = siempre la misma). */
+    var photoInterval by store.int("photo_interval", 60)
+    var photoFrame by store.bool("photo_frame", true)
+    /** Sube al añadir o quitar fotos, para redibujar. */
+    var photoRevision by store.int("photo_rev", 0)
 
     // ---- App ----
     var previewWallpaper by store.int("preview_wallpaper", 0)

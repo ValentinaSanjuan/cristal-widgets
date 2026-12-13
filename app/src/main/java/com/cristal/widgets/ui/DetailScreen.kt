@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.graphics.Color as AColor
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -47,6 +48,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +74,7 @@ import com.cristal.widgets.data.City
 import com.cristal.widgets.data.FontCatalog
 import com.cristal.widgets.data.FontFamilyDef
 import com.cristal.widgets.data.Note
+import com.cristal.widgets.data.PhotoStore
 import com.cristal.widgets.data.Prefs
 import com.cristal.widgets.data.TextMode
 import com.cristal.widgets.data.WeatherRepository
@@ -127,11 +132,14 @@ fun DetailScreen(kind: WidgetKind, prefs: Prefs, onBack: () -> Unit) {
                     WidgetKind.BATTERY -> BatteryOptions(prefs)
                     WidgetKind.CALENDAR -> CalendarOptions(prefs)
                     WidgetKind.NOTES -> NotesOptions(prefs)
+                    WidgetKind.PHOTO -> PhotoOptions(prefs)
                 }
             }
-            item { TypographyGroup(kind, prefs.look(kind)) }
-            item { TextColorGroup(kind, prefs.look(kind)) }
-            item { BackgroundGroup(prefs.look(kind)) }
+            if (kind != WidgetKind.PHOTO) {
+                item { TypographyGroup(kind, prefs.look(kind)) }
+                item { TextColorGroup(kind, prefs.look(kind)) }
+                item { BackgroundGroup(prefs.look(kind)) }
+            }
             if (kind == WidgetKind.CALENDAR) {
                 item {
                     Group(header = "Color de acento", footer = "Para el día de la semana y el círculo de hoy.") {
@@ -167,7 +175,7 @@ private fun sampleText(kind: WidgetKind) = when (kind) {
     WidgetKind.WEATHER -> "24°"
     WidgetKind.BATTERY -> "82%"
     WidgetKind.CALENDAR -> "9"
-    WidgetKind.NOTES -> "Aa"
+    WidgetKind.NOTES, WidgetKind.PHOTO -> "Aa"
 }
 
 private fun weightShort(w: Int) = when {
@@ -314,17 +322,30 @@ private fun ClockOptions(prefs: Prefs) {
 
     Group(
         header = "Reloj",
-        footer = if (analog) "En Android 12 o superior el reloj analógico también muestra el segundero." else null,
+        footer = if (analog) "En Android 12 o superior el reloj analógico también muestra el segundero."
+        else "Apilado: horas encima de minutos, como en HyperOS. Lateral: la hora con el día al lado. Esencial: sólo la hora.",
     ) {
         SegmentedCell(listOf("Digital", "Analógico"), prefs.clockStyle, title = "Tipo") { prefs.clockStyle = it }
         Separator()
         if (analog) {
             SegmentedCell(listOf("Cristal", "Clara", "Oscura"), prefs.clockDial, title = "Esfera") { prefs.clockDial = it }
         } else {
-            SegmentedCell(listOf("Arriba", "Abajo", "Sin fecha"), prefs.clockDatePosition, title = "Fecha") { prefs.clockDatePosition = it }
+            SegmentedCell(listOf("Clásico", "Apilado", "Lateral", "Esencial"), prefs.clockLayout, title = "Diseño") { prefs.clockLayout = it }
             Separator()
-            SegmentedCell(listOf("Centrada", "Izquierda"), prefs.clockAlign, title = "Alineación") { prefs.clockAlign = it }
-            Separator()
+            when (prefs.clockLayout) {
+                0 -> {
+                    SegmentedCell(listOf("Arriba", "Abajo", "Sin fecha"), prefs.clockDatePosition, title = "Fecha") { prefs.clockDatePosition = it }
+                    Separator()
+                }
+                1 -> {
+                    ToggleCell("Mostrar la fecha", prefs.clockDatePosition != 2) { prefs.clockDatePosition = if (it) 0 else 2 }
+                    Separator()
+                }
+            }
+            if (prefs.clockLayout != 2) {
+                SegmentedCell(listOf("Centrada", "Izquierda"), prefs.clockAlign, title = "Alineación") { prefs.clockAlign = it }
+                Separator()
+            }
             ToggleCell("Formato 24 horas", prefs.clock24h) { prefs.clock24h = it }
             if (!exact) {
                 Separator()
@@ -612,5 +633,87 @@ private fun CheckDot(done: Boolean, accent: Int, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         if (done) Text("✓", style = IosType.footnote.copy(fontWeight = FontWeight.Bold), color = Color.White)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fotos
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun PhotoOptions(prefs: Prefs) {
+    val ios = LocalIos.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var files by remember { mutableStateOf(PhotoStore.list(context)) }
+    var busy by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                busy = true
+                withContext(Dispatchers.IO) { uris.forEach { PhotoStore.add(context, it) } }
+                files = PhotoStore.list(context)
+                prefs.photoRevision = prefs.photoRevision + 1
+                busy = false
+            }
+        }
+    }
+
+    Group(
+        header = "Tus fotos (${files.size})",
+        footer = "Se guarda una copia reducida dentro de la app; tus fotos originales no se tocan. Toca la ✕ para quitar una.",
+    ) {
+        if (files.isEmpty()) {
+            Cell("Aún no has elegido fotos", subtitle = "Puedes elegir varias a la vez")
+        } else {
+            LazyRow(
+                Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            ) {
+                items(files, key = { it.name }) { file ->
+                    PhotoThumb(file) {
+                        PhotoStore.remove(file)
+                        files = PhotoStore.list(context)
+                        prefs.photoRevision = prefs.photoRevision + 1
+                    }
+                }
+            }
+        }
+        Separator()
+        Cell(if (busy) "Añadiendo…" else "Añadir fotos de la galería", titleColor = ios.accent, onClick = {
+            if (!busy) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        })
+    }
+
+    Group(header = "Mostrar") {
+        val options = listOf(0, 30, 60, 1440)
+        SegmentedCell(listOf("Fija", "30 min", "1 h", "1 día"), options.indexOf(prefs.photoInterval).coerceAtLeast(0), title = "Cambiar de foto") {
+            prefs.photoInterval = options[it]
+        }
+        Separator()
+        ToggleCell("Marco de cristal", prefs.photoFrame, subtitle = "Borde y brillo de vidrio sobre la foto") { prefs.photoFrame = it }
+    }
+}
+
+@Composable
+private fun PhotoThumb(file: java.io.File, onRemove: () -> Unit) {
+    val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file.path) {
+        value = withContext(Dispatchers.IO) { PhotoStore.decode(file, 240)?.asImageBitmap() }
+    }
+    Box(Modifier.size(86.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f))) {
+        thumb?.let {
+            androidx.compose.foundation.Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(5.dp)
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f))
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) { Text("✕", style = IosType.caption, color = Color.White) }
     }
 }

@@ -11,4 +11,6 @@
     <string name="calendar_desc">Tus próximos eventos</string>
     <string name="notes_label">Cristal · Notas</string>
     <string name="notes_desc">Notas rápidas que puedes tachar con un toque</string>
+    <string name="photo_label">Cristal · Fotos</string>
+    <string name="photo_desc">Fotos de tu galería con marco de cristal</string>
 </resources>

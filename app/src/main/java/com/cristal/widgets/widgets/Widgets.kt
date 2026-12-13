@@ -3,7 +3,6 @@ package com.cristal.widgets.widgets
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.CalendarContract
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -11,8 +10,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
@@ -24,13 +21,9 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
-import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
@@ -40,12 +33,13 @@ import androidx.glance.layout.width
 import com.cristal.widgets.WidgetSync
 import com.cristal.widgets.data.BatteryReader
 import com.cristal.widgets.data.CalendarRepository
-import com.cristal.widgets.data.Note
+import com.cristal.widgets.data.PhotoStore
 import com.cristal.widgets.data.Prefs
 import com.cristal.widgets.data.WidgetKind
 import com.cristal.widgets.render.BatteryRender
 import com.cristal.widgets.render.CalendarRender
 import com.cristal.widgets.render.NotesRender
+import com.cristal.widgets.render.PhotoRender
 import com.cristal.widgets.render.WeatherRender
 import com.cristal.widgets.ui.QuickNoteActivity
 
@@ -77,8 +71,8 @@ class WeatherWidget : CristalWidget() {
         val data = if (hasCity) prefs.weatherData() else null
         val message = if (hasCity) "Actualizando el clima…" else "Toca para elegir tu ciudad"
         val bitmap = WeatherRender.render(context, prefs, w, h, data, prefs.cityName ?: "", message)
-        val action = if (hasCity) actionRunCallback<RefreshWeatherAction>() else openAppAction(context, WidgetKind.WEATHER)
-        BitmapWidget(bitmap, "Clima", action)
+        // Por ahora, tocar cualquier widget abre Cristal Widgets.
+        BitmapWidget(bitmap, "Clima", openAppAction(context, WidgetKind.WEATHER))
     }
 }
 
@@ -96,7 +90,7 @@ class BatteryWidget : CristalWidget() {
         val context = LocalContext.current
         val (w, h) = widgetSize(170f, 170f)
         val bitmap = BatteryRender.render(context, prefs, w, h, BatteryReader.read(context))
-        BitmapWidget(bitmap, "Batería", actionRunCallback<UpdateAction>())
+        BitmapWidget(bitmap, "Batería", openAppAction(context, WidgetKind.BATTERY))
     }
 }
 
@@ -116,14 +110,7 @@ class CalendarWidget : CristalWidget() {
         val allowed = CalendarRepository.hasPermission(context)
         val events = if (allowed) CalendarRepository.upcoming(context, prefs.calendarDays, prefs.calendarMax) else null
         val bitmap = CalendarRender.render(context, prefs, w, h, events)
-        val action = if (allowed) {
-            val uri = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
-                .appendPath(System.currentTimeMillis().toString()).build()
-            actionStartActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } else {
-            openAppAction(context, WidgetKind.CALENDAR)
-        }
-        BitmapWidget(bitmap, "Calendario", action)
+        BitmapWidget(bitmap, "Calendario", openAppAction(context, WidgetKind.CALENDAR))
     }
 }
 
@@ -177,59 +164,32 @@ class NotesWidget : CristalWidget() {
         val context = LocalContext.current
         val (w, h) = widgetSize(170f, 170f)
         val notes = prefs.notes()
-        val order = NotesRender.visibleOrder(notes, prefs.notesHideDone).take(NotesRender.MAX_ROWS)
-        val background = NotesRender.background(context, prefs, w, h)
-        val header = NotesRender.header(context, prefs, w, notes)
-
-        Box(modifier = GlanceModifier.fillMaxSize().background(ImageProvider(background))) {
+        // Una sola imagen (como los demás widgets) y zonas táctiles transparentes encima.
+        val frame = NotesRender.widget(context, prefs, w, h, notes)
+        val open = openAppAction(context, WidgetKind.NOTES)
+        BitmapWidget(frame.bitmap, prefs.notesTitle, null) {
             Column(modifier = GlanceModifier.fillMaxSize()) {
-                // Encabezado: el título abre la app, el + abre la ventana para escribir.
-                Box(modifier = GlanceModifier.fillMaxWidth().height(NotesRender.HEADER.dp)) {
-                    Image(
-                        provider = ImageProvider(header),
-                        contentDescription = prefs.notesTitle,
-                        modifier = GlanceModifier.fillMaxSize(),
-                        contentScale = ContentScale.FillBounds,
-                    )
-                    Row(modifier = GlanceModifier.fillMaxSize()) {
-                        Box(modifier = GlanceModifier.defaultWeight().fillMaxHeight().clickable(openAppAction(context, WidgetKind.NOTES))) {}
-                        Box(modifier = GlanceModifier.width(60.dp).fillMaxHeight().clickable(noteEditorAction(context, -1))) {}
-                    }
+                Row(modifier = GlanceModifier.fillMaxWidth().height(NotesRender.HEADER.dp)) {
+                    Box(modifier = GlanceModifier.defaultWeight().fillMaxHeight().clickable(open)) {}
+                    Box(modifier = GlanceModifier.width(60.dp).fillMaxHeight().clickable(noteEditorAction(context, -1))) {}
                 }
-                if (order.isEmpty()) {
-                    Image(
-                        provider = ImageProvider(NotesRender.emptyHint(context, prefs, w)),
-                        contentDescription = "Sin notas. Toca para escribir una",
-                        modifier = GlanceModifier.fillMaxWidth().height(56.dp).clickable(noteEditorAction(context, -1)),
-                        contentScale = ContentScale.FillBounds,
-                    )
-                } else {
-                    LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-                        items(order.withIndex().toList()) { (position, index) ->
-                            NoteRow(context, prefs, w, notes[index], index, position == order.size - 1)
+                if (frame.rows.isEmpty()) {
+                    Box(modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(noteEditorAction(context, -1))) {}
+                }
+                frame.rows.forEach { index ->
+                    if (index < 0) {
+                        Box(modifier = GlanceModifier.fillMaxWidth().height(NotesRender.ROW.dp).clickable(open)) {}
+                    } else {
+                        val params = actionParametersOf(NoteIndexKey to index)
+                        Row(modifier = GlanceModifier.fillMaxWidth().height(NotesRender.ROW.dp)) {
+                            Box(modifier = GlanceModifier.width((NotesRender.P + 26f).dp).fillMaxHeight()
+                                .clickable(actionRunCallback<ToggleNoteAction>(params))) {}
+                            Box(modifier = GlanceModifier.defaultWeight().fillMaxHeight().clickable(noteEditorAction(context, index))) {}
+                            Box(modifier = GlanceModifier.width(NotesRender.TAP.dp).fillMaxHeight()
+                                .clickable(actionRunCallback<DeleteNoteAction>(params))) {}
                         }
                     }
                 }
-            }
-        }
-    }
-
-    @Composable
-    private fun NoteRow(context: Context, prefs: Prefs, w: Float, note: Note, index: Int, last: Boolean) {
-        val params = actionParametersOf(NoteIndexKey to index)
-        Box(modifier = GlanceModifier.fillMaxWidth().height(NotesRender.ROW.dp)) {
-            Image(
-                provider = ImageProvider(NotesRender.row(context, prefs, w, note, last)),
-                contentDescription = note.text,
-                modifier = GlanceModifier.fillMaxSize(),
-                contentScale = ContentScale.FillBounds,
-            )
-            Row(modifier = GlanceModifier.fillMaxSize()) {
-                Box(modifier = GlanceModifier.width((NotesRender.P + 26f).dp).fillMaxHeight()
-                    .clickable(actionRunCallback<ToggleNoteAction>(params))) {}
-                Box(modifier = GlanceModifier.defaultWeight().fillMaxHeight().clickable(noteEditorAction(context, index))) {}
-                Box(modifier = GlanceModifier.width(NotesRender.TAP.dp).fillMaxHeight()
-                    .clickable(actionRunCallback<DeleteNoteAction>(params))) {}
             }
         }
     }
@@ -237,4 +197,23 @@ class NotesWidget : CristalWidget() {
 
 class NotesWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NotesWidget()
+}
+
+// ---------------------------------------------------------------------------
+// Fotos
+// ---------------------------------------------------------------------------
+
+class PhotoWidget : CristalWidget() {
+    @Composable
+    override fun Content(prefs: Prefs) {
+        val context = LocalContext.current
+        val (w, h) = widgetSize(170f, 170f)
+        prefs.photoRevision // redibujar al cambiar las fotos
+        val bitmap = PhotoRender.render(context, prefs, w, h, PhotoStore.current(context, prefs))
+        BitmapWidget(bitmap, "Foto", openAppAction(context, WidgetKind.PHOTO))
+    }
+}
+
+class PhotoWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = PhotoWidget()
 }

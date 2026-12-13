@@ -38,12 +38,13 @@ private val TINTS = listOf(
 ).map { it.toInt() }
 
 @Composable
-fun GlassScreen(prefs: Prefs, onBack: () -> Unit) {
+fun GlassScreen(prefs: Prefs, asTab: Boolean = false, onBack: () -> Unit) {
     val ios = LocalIos.current
     var hue by remember { mutableFloatStateOf(hueOf(prefs.tint)) }
     Column(Modifier.fillMaxSize().background(ios.background)) {
-        TopBar("Cristal", "Widgets", onBack)
-        LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+        if (!asTab) TopBar("Cristal", "Widgets", onBack)
+        LazyColumn(contentPadding = PaddingValues(bottom = NavBarSpace)) {
+            if (asTab) item { LargeTitle("Cristal", "El fondo de vidrio de todos los widgets") }
             item {
                 WallpaperStage(prefs, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), height = 200.dp, photoVersion = photoVersion.intValue) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {

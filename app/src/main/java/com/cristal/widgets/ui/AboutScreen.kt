@@ -35,7 +35,7 @@ private val LICENSES = mapOf(
 )
 
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(asTab: Boolean = false, onBack: () -> Unit) {
     val ios = LocalIos.current
     val context = LocalContext.current
     var license by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -44,8 +44,9 @@ fun AboutScreen(onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(ios.background)) {
-        TopBar("Acerca de", "Widgets", onBack)
-        LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+        if (!asTab) TopBar("Acerca de", "Widgets", onBack)
+        LazyColumn(contentPadding = PaddingValues(bottom = NavBarSpace)) {
+            if (asTab) item { LargeTitle("Info", "Cristal Widgets") }
             item {
                 Group(header = "Cristal Widgets") {
                     Cell("Versión") { Text(version, style = IosType.body, color = ios.secondary) }

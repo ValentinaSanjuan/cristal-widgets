@@ -1,9 +1,7 @@
 package com.cristal.widgets.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -32,41 +30,28 @@ data class IosColors(
     val green: Color,
     val red: Color,
     val isDark: Boolean,
+    /** Fondo sólido para hojas y ventanas flotantes. */
+    val sheet: Color = Color(0xFF17171C),
 )
 
-private val Light = IosColors(
-    background = Color(0xFFF2F2F7),
-    group = Color(0xFFFFFFFF),
-    elevated = Color(0xFFFFFFFF),
-    label = Color(0xFF000000),
-    secondary = Color(0x993C3C43),
-    tertiary = Color(0x4D3C3C43),
-    separator = Color(0x4A3C3C43),
-    fill = Color(0x1F767680),
-    segment = Color(0xFFFFFFFF),
-    accent = Color(0xFF007AFF),
-    green = Color(0xFF34C759),
-    red = Color(0xFFFF3B30),
-    isDark = false,
-)
-
-private val Dark = IosColors(
-    background = Color(0xFF000000),
-    group = Color(0xFF1C1C1E),
-    elevated = Color(0xFF2C2C2E),
-    label = Color(0xFFFFFFFF),
-    secondary = Color(0x99EBEBF5),
-    tertiary = Color(0x4DEBEBF5),
-    separator = Color(0xA6545458),
-    fill = Color(0x3D767680),
-    segment = Color(0xFF636366),
-    accent = Color(0xFF0A84FF),
+/** Paleta oscura e inmersiva (estilo Mochy): todo flota sobre tu fondo difuminado. */
+private val Mochy = IosColors(
+    background = Color.Transparent,
+    group = Color.White.copy(alpha = 0.075f),
+    elevated = Color.White.copy(alpha = 0.12f),
+    label = Color.White,
+    secondary = Color.White.copy(alpha = 0.62f),
+    tertiary = Color.White.copy(alpha = 0.36f),
+    separator = Color.White.copy(alpha = 0.10f),
+    fill = Color.White.copy(alpha = 0.10f),
+    segment = Color.White.copy(alpha = 0.92f),
+    accent = Color(0xFFC4B5FD),
     green = Color(0xFF30D158),
-    red = Color(0xFFFF453A),
+    red = Color(0xFFFF6B6B),
     isDark = true,
 )
 
-val LocalIos = staticCompositionLocalOf { Light }
+val LocalIos = staticCompositionLocalOf { Mochy }
 
 /** Inter: la alternativa libre más parecida a San Francisco, la fuente de iOS. */
 val Inter = FontFamily(
@@ -79,7 +64,7 @@ val Inter = FontFamily(
 )
 
 object IosType {
-    val largeTitle = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = 0.2.sp)
+    val largeTitle = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Black, fontSize = 36.sp, letterSpacing = (-0.8).sp)
     val title2 = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 22.sp)
     val headline = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, letterSpacing = (-0.4).sp)
     val body = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Normal, fontSize = 17.sp, letterSpacing = (-0.4).sp)
@@ -91,13 +76,13 @@ object IosType {
 
 @Composable
 fun CristalTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val ios = if (dark) Dark else Light
-    val scheme = if (dark) {
-        darkColorScheme(primary = ios.accent, background = ios.background, surface = ios.group)
-    } else {
-        lightColorScheme(primary = ios.accent, background = ios.background, surface = ios.group)
-    }
+    val ios = Mochy
+    val scheme = darkColorScheme(
+        primary = ios.accent,
+        background = Color(0xFF0B0B10),
+        surface = ios.sheet,
+        surfaceContainerHigh = ios.sheet,
+    )
     CompositionLocalProvider(LocalIos provides ios) {
         MaterialTheme(colorScheme = scheme, content = content)
     }

@@ -7,6 +7,7 @@ import com.cristal.widgets.widgets.BatteryWidget
 import com.cristal.widgets.widgets.CalendarWidget
 import com.cristal.widgets.widgets.ClockTicker
 import com.cristal.widgets.widgets.NotesWidget
+import com.cristal.widgets.widgets.PhotoWidget
 import com.cristal.widgets.widgets.WeatherWidget
 import com.cristal.widgets.work.RefreshWorker
 import kotlinx.coroutines.CoroutineScope
@@ -57,5 +58,6 @@ object WidgetSync {
         runCatching { BatteryWidget().updateAll(app) }
         runCatching { CalendarWidget().updateAll(app) }
         runCatching { NotesWidget().updateAll(app) }
+        runCatching { PhotoWidget().updateAll(app) }
     }
 }

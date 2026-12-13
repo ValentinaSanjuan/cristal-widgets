@@ -97,8 +97,10 @@ class Painter(val canvas: Canvas, val ink: Ink) {
         color: Int? = null,
         stretch: Float = 1f,
         scaled: Boolean = true,
+        tracking: Float = 0f,
     ): Float {
         val p = paintFor(tf, if (scaled) size else size / ink.scale)
+        p.letterSpacing = tracking
         val str = if (maxWidth > 0f) TextUtils.ellipsize(text, p, maxWidth, TextUtils.TruncateAt.END).toString() else text
         if (str.isEmpty()) return 0f
         val width = p.measureText(str)

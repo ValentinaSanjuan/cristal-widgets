@@ -88,20 +88,33 @@ object NotesRender {
         return f.bitmap
     }
 
-    /** Todo junto en una imagen, para la vista previa de la app. */
-    fun preview(context: Context, prefs: Prefs, w: Float, h: Float, notes: List<Note>): Bitmap {
+    /** Todo el widget en una sola imagen + qué nota quedó en cada fila (-1 = fila "+N más"). */
+    fun widget(context: Context, prefs: Prefs, w: Float, h: Float, notes: List<Note>): NotesFrame {
         val f = GlassRenderer.frame(context, w, h)
         drawBackdrop(f, prefs, prefs.notes)
         drawHeader(context, f, prefs, notes, 0f)
         val order = visibleOrder(notes, prefs.notesHideDone)
-        val fit = ((h - HEADER - 6f) / ROW).toInt().coerceAtLeast(0)
-        order.take(fit).forEachIndexed { i, index ->
-            drawRow(context, f, prefs, notes[index], HEADER + i * ROW, i == minOf(fit, order.size) - 1)
+        val fit = ((h - HEADER - 4f) / ROW).toInt().coerceAtLeast(0)
+        val rows: List<Int> = if (order.size <= fit) order else order.take((fit - 1).coerceAtLeast(0)) + (-1)
+        val ink = Ink.of(context, prefs.notes)
+        val pt = Painter(f.canvas, ink)
+        rows.forEachIndexed { i, index ->
+            val top = HEADER + i * ROW
+            if (index == -1) {
+                pt.text("+${order.size - (fit - 1)} más · toca para verlas", P + 28f, top + ROW / 2f + 5f, ink.label(600), 13f, alpha = 0.55f, maxWidth = w - 2 * P - 28f)
+            } else {
+                drawRow(context, f, prefs, notes[index], top, i == rows.size - 1)
+            }
         }
         if (order.isEmpty()) {
-            val ink = Ink.of(context, prefs.notes)
-            Painter(f.canvas, ink).text("Toca + para escribir una nota", P, HEADER + 22f, ink.label(500), 13f, alpha = 0.6f)
+            pt.text("Toca + para escribir una nota", P, HEADER + 22f, ink.label(500), 13f, alpha = 0.6f, maxWidth = w - 2 * P)
         }
-        return f.bitmap
+        return NotesFrame(f.bitmap, rows)
     }
+
+    /** Vista previa para la app (igual que el widget). */
+    fun preview(context: Context, prefs: Prefs, w: Float, h: Float, notes: List<Note>): Bitmap =
+        widget(context, prefs, w, h, notes).bitmap
 }
+
+class NotesFrame(val bitmap: Bitmap, val rows: List<Int>)

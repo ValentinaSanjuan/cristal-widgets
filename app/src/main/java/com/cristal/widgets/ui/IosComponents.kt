@@ -78,7 +78,6 @@ fun TopBar(title: String, back: String, onBack: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(ios.background.copy(alpha = 0.94f))
             .statusBarsPadding()
             .height(48.dp),
     ) {
@@ -120,7 +119,7 @@ fun Group(
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .background(ios.group)
                 .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
             content = content,
@@ -274,7 +273,7 @@ fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifie
                     Text(
                         label,
                         style = IosType.footnote.copy(fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium),
-                        color = ios.label,
+                        color = if (i == selected) Color(0xFF111114) else ios.label,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -394,13 +393,13 @@ fun PillButton(text: String, modifier: Modifier = Modifier, filled: Boolean = tr
     Box(
         modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (filled) ios.accent else ios.fill)
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(if (filled) Color.White else ios.fill)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = IosType.headline, color = if (filled) Color.White else ios.accent)
+        Text(text, style = IosType.headline, color = if (filled) Color(0xFF111114) else ios.label)
     }
 }
 
