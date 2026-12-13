@@ -153,7 +153,16 @@ fun renderPreview(context: Context, prefs: Prefs, kind: WidgetKind, size: Previe
         },
     )
     WidgetKind.NOTES -> NotesRender.preview(context, prefs, size.w, size.h, prefs.notes().ifEmpty { sampleNotes })
-    WidgetKind.PHOTO -> PhotoRender.render(context, prefs, size.w, size.h, PhotoStore.current(context, prefs))
+    WidgetKind.PHOTO -> {
+        val id = PhotoStore.widgetIds(context).firstOrNull()
+        val file = id?.let { PhotoStore.current(context, it) }
+        PhotoRender.render(
+            context, prefs, size.w, size.h, file,
+            crop = if (id != null && file != null) PhotoStore.crop(context, id, file) else com.cristal.widgets.data.Crop(),
+            frame = id?.let { PhotoStore.frame(context, it) } ?: true,
+            message = "Tus fotos aquí",
+        )
+    }
 }
 
 /**

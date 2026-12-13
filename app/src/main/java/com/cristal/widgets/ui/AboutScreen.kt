@@ -31,11 +31,12 @@ private val LICENSES = mapOf(
     "terminal" to "JetBrainsMono-OFL.txt", "wide" to "Boldonse-OFL.txt", "deco" to "PoiretOne-OFL.txt",
     "serif" to "lora-OFL.txt", "crimson" to "crimsontext-OFL.txt", "bitter" to "bitter-OFL.txt",
     "anton" to "anton-OFL.txt", "archivo" to "archivoblack-OFL.txt", "mono" to "anonymouspro-OFL.txt",
-    "comic" to "comicrelief-OFL.txt",
+    "comic" to "comicrelief-OFL.txt", "slim" to "SmoochSans-OFL.txt", "round" to "Outfit-OFL.txt",
+    "grotesk" to "BricolageGrotesque-OFL.txt", "hand" to "NothingYouCouldDo-OFL.txt",
 )
 
 @Composable
-fun AboutScreen(asTab: Boolean = false, onBack: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit) {
     val ios = LocalIos.current
     val context = LocalContext.current
     var license by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -44,9 +45,8 @@ fun AboutScreen(asTab: Boolean = false, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(ios.background)) {
-        if (!asTab) TopBar("Acerca de", "Widgets", onBack)
+        TopBar("Acerca de", "Widgets", onBack)
         LazyColumn(contentPadding = PaddingValues(bottom = NavBarSpace)) {
-            if (asTab) item { LargeTitle("Info", "Cristal Widgets") }
             item {
                 Group(header = "Cristal Widgets") {
                     Cell("Versión") { Text(version, style = IosType.body, color = ios.secondary) }

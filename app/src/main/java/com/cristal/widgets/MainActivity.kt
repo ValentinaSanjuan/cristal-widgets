@@ -46,10 +46,12 @@ class MainActivity : ComponentActivity() {
 
     private fun screenFrom(intent: Intent?): Screen? {
         val key = intent?.getStringExtra(EXTRA_WIDGET) ?: return null
-        return WidgetKind.entries.firstOrNull { it.key == key }?.let { Screen.Detail(it) }
+        val photoId = intent.getIntExtra(EXTRA_PHOTO_ID, -1)
+        return WidgetKind.entries.firstOrNull { it.key == key }?.let { Screen.Detail(it, photoId) }
     }
 
     companion object {
         const val EXTRA_WIDGET = "widget"
+        const val EXTRA_PHOTO_ID = "photo_widget_id"
     }
 }

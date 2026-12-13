@@ -54,6 +54,32 @@ internal val GENERATED_FAMILIES: List<FontFamilyDef> = listOf(
         ),
     ),
     FontFamilyDef(
+        id = "slim", name = "Esbelta", description = "Alta y condensada, estilo HyperOS",
+        faces = listOf(
+            FontFace("slim", 500, R.font.slim_500, null, R.layout.rv_clock_slim_500),
+        ),
+    ),
+    FontFamilyDef(
+        id = "round", name = "Redondeada", description = "Gruesa y amable, ideal para cristal",
+        faces = listOf(
+            FontFace("round", 400, R.font.round_400, null, R.layout.rv_clock_round_400),
+            FontFace("round", 700, R.font.round_700, null, R.layout.rv_clock_round_700),
+        ),
+    ),
+    FontFamilyDef(
+        id = "grotesk", name = "Grotesca", description = "Moderna con carácter",
+        faces = listOf(
+            FontFace("grotesk", 400, R.font.grotesk_400, null, R.layout.rv_clock_grotesk_400),
+            FontFace("grotesk", 700, R.font.grotesk_700, null, R.layout.rv_clock_grotesk_700),
+        ),
+    ),
+    FontFamilyDef(
+        id = "hand", name = "Manuscrita", description = "Escrita a mano",
+        faces = listOf(
+            FontFace("hand", 400, R.font.hand_400, null, R.layout.rv_clock_hand_400),
+        ),
+    ),
+    FontFamilyDef(
         id = "tektur", name = "Tecno", description = "Cuadrada y retro-futurista",
         faces = listOf(
             FontFace("tektur", 400, R.font.tektur_400, null, R.layout.rv_clock_tektur_400),

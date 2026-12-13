@@ -60,7 +60,20 @@ fun HomeScreen(prefs: Prefs, onNavigate: (Screen) -> Unit) {
         Modifier.fillMaxSize().background(ios.background),
         contentPadding = PaddingValues(bottom = NavBarSpace),
     ) {
-        item { LargeTitle("Widgets", "Desliza para verlos y toca para personalizar") }
+        item {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Box(Modifier.weight(1f)) { LargeTitle("Widgets", "Desliza para verlos y toca para personalizar") }
+                Box(
+                    Modifier
+                        .padding(end = 20.dp, bottom = 14.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .bouncyClick { onNavigate(Screen.About) },
+                    contentAlignment = Alignment.Center,
+                ) { Text("i", style = IosType.headline, color = Color.White) }
+            }
+        }
 
         // ---- Carrusel de widgets sobre el fondo de prueba ----
         item {

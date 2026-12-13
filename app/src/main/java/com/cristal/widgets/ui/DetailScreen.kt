@@ -74,12 +74,14 @@ import com.cristal.widgets.data.City
 import com.cristal.widgets.data.FontCatalog
 import com.cristal.widgets.data.FontFamilyDef
 import com.cristal.widgets.data.Note
+import com.cristal.widgets.data.Crop
 import com.cristal.widgets.data.PhotoStore
 import com.cristal.widgets.data.Prefs
 import com.cristal.widgets.data.TextMode
 import com.cristal.widgets.data.WeatherRepository
 import com.cristal.widgets.data.WidgetKind
 import com.cristal.widgets.data.WidgetLook
+import com.cristal.widgets.render.PhotoRender
 import com.cristal.widgets.widgets.ClockTicker
 import com.cristal.widgets.work.RefreshWorker
 import kotlinx.coroutines.Dispatchers
@@ -97,10 +99,12 @@ private val ACCENTS = listOf(
 ).map { it.toInt() }
 
 @Composable
-fun DetailScreen(kind: WidgetKind, prefs: Prefs, onBack: () -> Unit) {
+fun DetailScreen(kind: WidgetKind, prefs: Prefs, photoId: Int = -1, onBack: () -> Unit) {
     val ios = LocalIos.current
     val context = LocalContext.current
     var size by rememberSaveable { mutableStateOf(gallerySize(kind)) }
+    // Para Fotos: qué widget de la pantalla de inicio se está editando.
+    var photoWidget by rememberSaveable { mutableIntStateOf(photoId.takeIf { it >= 0 } ?: PhotoStore.widgetIds(context).firstOrNull() ?: -1) }
 
     // Vista previa fija arriba: se ve cada cambio mientras bajas por las opciones.
     val stageHeight by animateDpAsState(
@@ -112,10 +116,16 @@ fun DetailScreen(kind: WidgetKind, prefs: Prefs, onBack: () -> Unit) {
         TopBar(kind.title, "Widgets", onBack)
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)) {
             WallpaperStage(prefs, height = stageHeight, photoVersion = photoVersion.intValue) {
-                WidgetPreview(kind, size, prefs, Modifier.padding(14.dp))
+                if (kind == WidgetKind.PHOTO) {
+                    PhotoInstancePreview(prefs, photoWidget, Modifier.padding(14.dp))
+                } else {
+                    WidgetPreview(kind, size, prefs, Modifier.padding(14.dp))
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            Segmented(PreviewSize.entries.map { it.label }, size.ordinal) { size = PreviewSize.entries[it] }
+            if (kind != WidgetKind.PHOTO) {
+                Spacer(Modifier.height(10.dp))
+                Segmented(PreviewSize.entries.map { it.label }, size.ordinal) { size = PreviewSize.entries[it] }
+            }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 40.dp)) {
             if (canPinWidgets(context)) {
@@ -132,13 +142,15 @@ fun DetailScreen(kind: WidgetKind, prefs: Prefs, onBack: () -> Unit) {
                     WidgetKind.BATTERY -> BatteryOptions(prefs)
                     WidgetKind.CALENDAR -> CalendarOptions(prefs)
                     WidgetKind.NOTES -> NotesOptions(prefs)
-                    WidgetKind.PHOTO -> PhotoOptions(prefs)
+                    WidgetKind.PHOTO -> PhotoOptions(prefs, photoWidget) { photoWidget = it }
                 }
             }
             if (kind != WidgetKind.PHOTO) {
                 item { TypographyGroup(kind, prefs.look(kind)) }
                 item { TextColorGroup(kind, prefs.look(kind)) }
-                item { BackgroundGroup(prefs.look(kind)) }
+                item { BackgroundGroup(prefs, prefs.look(kind)) }
+            } else {
+                item { GlassGroup(prefs, prefs.photo, photoMode = true) }
             }
             if (kind == WidgetKind.CALENDAR) {
                 item {
@@ -153,16 +165,62 @@ fun DetailScreen(kind: WidgetKind, prefs: Prefs, onBack: () -> Unit) {
 }
 
 @Composable
-private fun BackgroundGroup(look: WidgetLook) {
+private fun BackgroundGroup(prefs: Prefs, look: WidgetLook) {
     Group(
         header = "Fondo",
-        footer = if (look.background == Background.NONE) {
-            "Sin fondo: sólo se ven las letras e iconos, en cristal líquido o del color que elijas."
-        } else {
-            "El aspecto del cristal se cambia en Inicio › Cristal y se aplica a todos los widgets."
-        },
+        footer = if (look.background == Background.NONE) "Sin fondo: sólo se ven las letras e iconos, en cristal o del color que elijas." else null,
     ) {
         SegmentedCell(listOf("Cristal", "Transparente"), look.background, title = "Detrás del widget") { look.background = it }
+    }
+    if (look.background == Background.GLASS) GlassGroup(prefs, look, photoMode = false)
+}
+
+private val TINTS = listOf(
+    0xFFFFFFFF, 0xFF000000, 0xFF8AB4FF, 0xFFC9A7FF, 0xFFFF9EC7, 0xFF7EF2D0, 0xFFFFD27A, 0xFFFF8A65,
+).map { it.toInt() }
+
+/** Cristal de ESTE widget (cada uno tiene el suyo). */
+@Composable
+private fun GlassGroup(prefs: Prefs, look: WidgetLook, photoMode: Boolean) {
+    val ios = LocalIos.current
+    var hue by remember(look) { mutableFloatStateOf(hueOf(look.tint)) }
+    var copied by remember { mutableStateOf(false) }
+    Group(
+        header = if (photoMode) "Marco y esquinas" else "Cristal de este widget",
+        footer = if (copied) "Listo: los demás widgets ahora usan este cristal." else null,
+    ) {
+        if (!photoMode) {
+            SliderCell("Opacidad", look.opacity, 0f..0.85f, "${(look.opacity * 100).roundToInt()} %") { look.opacity = it }
+            Separator()
+        }
+        SliderCell("Reflejo", look.sheen, 0f..1f, "${(look.sheen * 100).roundToInt()} %") { look.sheen = it }
+        Separator()
+        SliderCell("Borde brillante", look.borderOpacity, 0f..1f, "${(look.borderOpacity * 100).roundToInt()} %") { look.borderOpacity = it }
+        Separator()
+        SliderCell("Esquinas", look.cornerRadius, 0f..60f, "${look.cornerRadius.roundToInt()}") { look.cornerRadius = it }
+        if (!photoMode) {
+            Separator()
+            SwatchRow(TINTS, look.tint) {
+                look.tint = it
+                hue = hueOf(it)
+            }
+            Separator()
+            HueCell(hue) {
+                hue = it
+                look.tint = AColor.HSVToColor(floatArrayOf(it, 0.45f, 1f))
+            }
+        }
+        Separator()
+        Cell("Usar este cristal en todos los widgets", titleColor = ios.accent, onClick = {
+            WidgetKind.entries.map { prefs.look(it) }.filter { it !== look }.forEach { other ->
+                other.tint = look.tint
+                other.opacity = look.opacity
+                other.borderOpacity = look.borderOpacity
+                other.sheen = look.sheen
+                other.cornerRadius = look.cornerRadius
+            }
+            copied = true
+        })
     }
 }
 
@@ -252,12 +310,19 @@ private fun FontCard(family: FontFamilyDef, sample: String, selected: Boolean, o
 @Composable
 private fun TextColorGroup(kind: WidgetKind, look: WidgetLook) {
     var hue by remember(look) { mutableFloatStateOf(hueOf(look.textColor)) }
-    val glass = look.textMode == TextMode.GLASS
+    val glass = look.textMode != TextMode.COLOR
+    val modes = listOf(TextMode.GLASS, TextMode.LIQUID, TextMode.COLOR)
     Group(
         header = "Texto",
-        footer = if (glass) "Cristal líquido: letras translúcidas con filo de luz, reflejo y sombra suave." else null,
+        footer = when (look.textMode) {
+            TextMode.GLASS -> "Escarcha: blanco lechoso y suave, como los relojes de cristal de iOS y HyperOS."
+            TextMode.LIQUID -> "Líquido: muy transparente, con filo de luz, reflejo y refracción."
+            else -> null
+        },
     ) {
-        SegmentedCell(listOf("Cristal", "Color"), look.textMode, title = "Estilo") { look.textMode = it }
+        SegmentedCell(listOf("Escarcha", "Líquido", "Color"), modes.indexOf(look.textMode).coerceAtLeast(0), title = "Estilo") {
+            look.textMode = modes[it]
+        }
         AnimatedVisibility(!glass) {
             Column {
                 Separator()
@@ -275,9 +340,15 @@ private fun TextColorGroup(kind: WidgetKind, look: WidgetLook) {
         }
         if (kind == WidgetKind.CLOCK) {
             Separator()
-            SliderCell("Altura de los números", look.heightScale, 0.8f..2f, "${(look.heightScale * 100).roundToInt()} %") {
+            SliderCell("Altura de los números", look.heightScale, 0.8f..2.2f, "${(look.heightScale * 100).roundToInt()} %") {
                 look.heightScale = it
             }
+            Text(
+                "Los números crecen hacia arriba hasta llenar el widget. Si ya llenan todo el alto, se vuelven más esbeltos: haz el widget más alto en la pantalla de inicio para que crezcan más.",
+                style = IosType.footnote,
+                color = LocalIos.current.secondary,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            )
         }
         if (kind == WidgetKind.WEATHER) {
             Separator()
@@ -323,14 +394,18 @@ private fun ClockOptions(prefs: Prefs) {
     Group(
         header = "Reloj",
         footer = if (analog) "En Android 12 o superior el reloj analógico también muestra el segundero."
-        else "Apilado: horas encima de minutos, como en HyperOS. Lateral: la hora con el día al lado. Esencial: sólo la hora.",
+        else "Horizontal: como la pantalla de bloqueo del iPhone. Vertical: horas encima de minutos, como en HyperOS. Póster: números escalonados con el mes, el día y la fecha alrededor.",
     ) {
         SegmentedCell(listOf("Digital", "Analógico"), prefs.clockStyle, title = "Tipo") { prefs.clockStyle = it }
         Separator()
         if (analog) {
             SegmentedCell(listOf("Cristal", "Clara", "Oscura"), prefs.clockDial, title = "Esfera") { prefs.clockDial = it }
         } else {
-            SegmentedCell(listOf("Clásico", "Apilado", "Lateral", "Esencial"), prefs.clockLayout, title = "Diseño") { prefs.clockLayout = it }
+            PillChoices(
+                title = "Diseño",
+                options = listOf("Horizontal", "Vertical", "Lateral", "Sólo la hora", "Póster"),
+                selected = prefs.clockLayout,
+            ) { prefs.clockLayout = it }
             Separator()
             when (prefs.clockLayout) {
                 0 -> {
@@ -342,7 +417,9 @@ private fun ClockOptions(prefs: Prefs) {
                     Separator()
                 }
             }
-            if (prefs.clockLayout != 2) {
+            ToggleCell("Minutos en otro tono", prefs.clockTwoTone, subtitle = "Horas claras y minutos más suaves") { prefs.clockTwoTone = it }
+            Separator()
+            if (prefs.clockLayout == 0 || prefs.clockLayout == 1 || prefs.clockLayout == 3) {
                 SegmentedCell(listOf("Centrada", "Izquierda"), prefs.clockAlign, title = "Alineación") { prefs.clockAlign = it }
                 Separator()
             }
@@ -640,31 +717,91 @@ private fun CheckDot(done: Boolean, accent: Int, onClick: () -> Unit) {
 // Fotos
 // ---------------------------------------------------------------------------
 
+/** Vista previa del widget de fotos elegido, con su forma y su encuadre reales. */
 @Composable
-private fun PhotoOptions(prefs: Prefs) {
+private fun PhotoInstancePreview(prefs: Prefs, id: Int, modifier: Modifier) {
+    val context = LocalContext.current
+    val stamp = prefs.stamp()
+    val (w, h) = if (id >= 0) PhotoStore.widgetSize(context, id) else 170f to 170f
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, id, stamp) {
+        value = withContext(Dispatchers.Default) {
+            val file = if (id >= 0) PhotoStore.current(context, id) else null
+            PhotoRender.render(
+                context, prefs, w, h, file,
+                crop = if (id >= 0 && file != null) PhotoStore.crop(context, id, file) else Crop(),
+                frame = if (id >= 0) PhotoStore.frame(context, id) else true,
+                message = if (id >= 0) "Elige fotos abajo" else "Añade un widget de Fotos",
+            ).asImageBitmap()
+        }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val scale = minOf(maxWidth.value / w, maxHeight.value / h, 1.4f)
+        val b = bitmap
+        if (b != null) {
+            androidx.compose.foundation.Image(b, null, modifier = Modifier.size((w * scale).dp, (h * scale).dp))
+        }
+    }
+}
+
+@Composable
+private fun PhotoOptions(prefs: Prefs, selected: Int, onSelect: (Int) -> Unit) {
     val ios = LocalIos.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var files by remember { mutableStateOf(PhotoStore.list(context)) }
+    var ids by remember { mutableStateOf(PhotoStore.widgetIds(context)) }
+    LifecycleResumeEffectCompat { ids = PhotoStore.widgetIds(context) }
+    // Si aún no hay uno elegido (o se quitó), se elige el primero.
+    androidx.compose.runtime.LaunchedEffect(ids, selected) {
+        if (ids.isNotEmpty() && selected !in ids) onSelect(ids.first())
+    }
+    var rev by remember { mutableIntStateOf(0) }
+    val files = remember(selected, rev, prefs.photoRevision) { if (selected >= 0) PhotoStore.list(context, selected) else emptyList() }
     var busy by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<java.io.File?>(null) }
+
+    fun changed() {
+        rev++
+        prefs.photoRevision = prefs.photoRevision + 1
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
-        if (uris.isNotEmpty()) {
+        if (uris.isNotEmpty() && selected >= 0) {
             scope.launch {
                 busy = true
-                withContext(Dispatchers.IO) { uris.forEach { PhotoStore.add(context, it) } }
-                files = PhotoStore.list(context)
-                prefs.photoRevision = prefs.photoRevision + 1
+                withContext(Dispatchers.IO) { uris.forEach { PhotoStore.add(context, selected, it) } }
+                changed()
                 busy = false
             }
         }
     }
 
+    if (ids.isEmpty()) {
+        Group(
+            header = "Tus widgets de fotos",
+            footer = "Primero pon un widget de Fotos en tu pantalla de inicio (con el botón de arriba). Luego vuelve aquí para elegir sus fotos. Cada widget tiene las suyas.",
+        ) {
+            Cell("Aún no hay widgets de fotos")
+        }
+        return
+    }
+
     Group(
-        header = "Tus fotos (${files.size})",
-        footer = "Se guarda una copia reducida dentro de la app; tus fotos originales no se tocan. Toca la ✕ para quitar una.",
+        header = "¿Qué widget quieres editar?",
+        footer = "Cada widget de fotos de tu pantalla de inicio tiene sus propias fotos. Tocar un widget abre directamente sus ajustes.",
+    ) {
+        PillChoices(
+            title = null,
+            options = ids.mapIndexed { i, _ -> "Widget ${i + 1}" },
+            selected = ids.indexOf(selected),
+        ) { onSelect(ids[it]) }
+    }
+
+    Group(
+        header = "Fotos de este widget (${files.size})",
+        footer = "Toca una foto para encuadrarla: pellizca para acercar y arrastra para moverla, como la foto de perfil de WhatsApp. La ✕ la quita.",
     ) {
         if (files.isEmpty()) {
-            Cell("Aún no has elegido fotos", subtitle = "Puedes elegir varias a la vez")
+            Cell("Este widget aún no tiene fotos", subtitle = "Puedes elegir varias a la vez")
         } else {
             LazyRow(
                 Modifier.fillMaxWidth().padding(vertical = 14.dp),
@@ -672,10 +809,9 @@ private fun PhotoOptions(prefs: Prefs) {
                 contentPadding = PaddingValues(horizontal = 16.dp),
             ) {
                 items(files, key = { it.name }) { file ->
-                    PhotoThumb(file) {
-                        PhotoStore.remove(file)
-                        files = PhotoStore.list(context)
-                        prefs.photoRevision = prefs.photoRevision + 1
+                    PhotoThumb(file, onOpen = { editing = file }) {
+                        PhotoStore.remove(context, selected, file)
+                        changed()
                     }
                 }
             }
@@ -688,20 +824,49 @@ private fun PhotoOptions(prefs: Prefs) {
 
     Group(header = "Mostrar") {
         val options = listOf(0, 30, 60, 1440)
-        SegmentedCell(listOf("Fija", "30 min", "1 h", "1 día"), options.indexOf(prefs.photoInterval).coerceAtLeast(0), title = "Cambiar de foto") {
-            prefs.photoInterval = options[it]
+        var interval by remember(selected) { mutableIntStateOf(PhotoStore.interval(context, selected)) }
+        var frame by remember(selected) { mutableStateOf(PhotoStore.frame(context, selected)) }
+        SegmentedCell(listOf("Fija", "30 min", "1 h", "1 día"), options.indexOf(interval).coerceAtLeast(0), title = "Cambiar de foto") {
+            interval = options[it]
+            PhotoStore.setInterval(context, selected, interval)
+            changed()
         }
         Separator()
-        ToggleCell("Marco de cristal", prefs.photoFrame, subtitle = "Borde y brillo de vidrio sobre la foto") { prefs.photoFrame = it }
+        ToggleCell("Marco de cristal", frame, subtitle = "Borde y brillo de vidrio sobre la foto") {
+            frame = it
+            PhotoStore.setFrame(context, selected, it)
+            changed()
+        }
+    }
+
+    editing?.let { file ->
+        val (w, h) = PhotoStore.widgetSize(context, selected)
+        CropEditor(
+            file = file,
+            aspect = w / h,
+            initial = PhotoStore.crop(context, selected, file),
+            cornerFraction = prefs.photo.cornerRadius / minOf(w, h),
+            onDismiss = { editing = null },
+        ) { crop ->
+            PhotoStore.setCrop(context, selected, file, crop)
+            editing = null
+            changed()
+        }
     }
 }
 
 @Composable
-private fun PhotoThumb(file: java.io.File, onRemove: () -> Unit) {
+private fun PhotoThumb(file: java.io.File, onOpen: () -> Unit, onRemove: () -> Unit) {
     val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file.path) {
         value = withContext(Dispatchers.IO) { PhotoStore.decode(file, 240)?.asImageBitmap() }
     }
-    Box(Modifier.size(86.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f))) {
+    Box(
+        Modifier
+            .size(86.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .bouncyClick(onOpen),
+    ) {
         thumb?.let {
             androidx.compose.foundation.Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }

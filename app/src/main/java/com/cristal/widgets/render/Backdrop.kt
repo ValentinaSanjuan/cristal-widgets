@@ -9,6 +9,6 @@ import com.cristal.widgets.glass.GlassRenderer
 /** Pinta el fondo de un widget: cristal o nada (totalmente transparente). */
 fun drawBackdrop(f: Frame, prefs: Prefs, look: WidgetLook, sky: IntArray? = null) {
     if (look.background == Background.GLASS) {
-        GlassRenderer.drawBackground(f, prefs.glassStyle(), sky)
+        GlassRenderer.drawBackground(f, look.glassStyle(), sky)
     }
 }

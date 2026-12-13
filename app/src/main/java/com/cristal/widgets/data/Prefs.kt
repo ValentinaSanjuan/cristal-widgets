@@ -23,8 +23,11 @@ enum class WidgetKind(val key: String, val title: String, val subtitle: String) 
 }
 
 object TextMode {
+    /** Cristal escarchado: blanco lechoso y suave (como los relojes de iOS / HyperOS). */
     const val GLASS = 0
     const val COLOR = 1
+    /** Cristal líquido: muy transparente, con filo de luz y refracción. */
+    const val LIQUID = 2
 }
 
 /** Guarda valores en SharedPreferences y avisa a la app y a los widgets al cambiar. */
@@ -77,6 +80,22 @@ class WidgetLook(
     defBackground: Int = Background.GLASS,
 ) {
     private val k = kind.key
+
+    // ---- Cristal propio de este widget ----
+    var tint by store.int("${k}_tint", store.sp.getInt("tint", Color.WHITE))
+    var opacity by store.float("${k}_opacity", store.sp.getFloat("opacity", 0.14f))
+    var borderOpacity by store.float("${k}_border", store.sp.getFloat("border", 0.55f))
+    var sheen by store.float("${k}_sheen", store.sp.getFloat("sheen", 0.65f))
+    var cornerRadius by store.float("${k}_corner", store.sp.getFloat("corner", 24f))
+
+    fun glassStyle() = GlassStyle(
+        tint = tint,
+        opacity = opacity,
+        borderOpacity = borderOpacity,
+        sheen = sheen,
+        cornerRadiusDp = cornerRadius,
+    )
+
     var fontFamily by store.string("${k}_font", defFamily)
     var fontWeight by store.int("${k}_weight", defWeight)
     /** Usar la fuente elegida también en los textos pequeños. */
@@ -106,7 +125,7 @@ class Prefs(context: Context) {
     var cornerRadius by store.float("corner", 24f)
 
     // ---- Apariencia de cada widget ----
-    val clock = WidgetLook(store, WidgetKind.CLOCK, "inter", 600, 0xFFFF9F0A.toInt(), Background.NONE)
+    val clock = WidgetLook(store, WidgetKind.CLOCK, "round", 700, 0xFFFF9F0A.toInt(), Background.NONE)
     val weather = WidgetLook(store, WidgetKind.WEATHER, "inter", 300, 0xFF64D2FF.toInt())
     val battery = WidgetLook(store, WidgetKind.BATTERY, "inter", 600, 0xFF30D158.toInt())
     val calendar = WidgetLook(store, WidgetKind.CALENDAR, "inter", 300, 0xFFFF6961.toInt())
@@ -134,7 +153,9 @@ class Prefs(context: Context) {
     /** 0 = cristal, 1 = clara, 2 = oscura */
     var clockDial by store.int("clock_dial", 0)
     /** Diseño del reloj digital: 0 = clásico, 1 = apilado, 2 = lateral, 3 = esencial */
-    var clockLayout by store.int("clock_layout", 1)
+    var clockLayout by store.int("clock_layout2", 0)
+    /** Minutos en un tono más suave que las horas. */
+    var clockTwoTone by store.bool("clock_two_tone", false)
 
     // ---- Clima ----
     var cityName by store.nullableString("city_name")

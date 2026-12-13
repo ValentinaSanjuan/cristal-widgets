@@ -33,8 +33,10 @@ class Ink(
     val colorIcons: Boolean,
     val heightScale: Float,
     private val context: Context,
+    /** Color del cristal del widget: tiñe un poco el texto escarchado. */
+    val tint: Int = Color.WHITE,
 ) {
-    val isGlass get() = mode == TextMode.GLASS
+    val isGlass get() = mode == TextMode.GLASS || mode == TextMode.LIQUID
 
     /** Fuente de los textos pequeños: la tipo iOS o la elegida si se pidió en todo. */
     fun label(weight: Int): Typeface =
@@ -56,6 +58,7 @@ class Ink(
             colorIcons = look.colorIcons,
             heightScale = look.heightScale,
             context = context,
+            tint = look.tint,
         )
     }
 }
@@ -116,7 +119,8 @@ class Painter(val canvas: Canvas, val ink: Ink) {
         }
         when {
             color != null -> solidShape(path, GlassRenderer.fade(color, alpha), p.textSize)
-            ink.isGlass -> glassShape(path, alpha, p.textSize)
+            ink.mode == TextMode.LIQUID -> glassShape(path, alpha, p.textSize)
+            ink.isGlass -> frostShape(path, alpha, p.textSize)
             else -> solidShape(path, GlassRenderer.fade(ink.color, alpha), p.textSize)
         }
         return width
@@ -129,9 +133,73 @@ class Painter(val canvas: Canvas, val ink: Ink) {
         val size = max(b.height(), b.width()).coerceAtLeast(1f)
         when {
             color != null -> solidShape(path, GlassRenderer.fade(color, alpha), size)
-            ink.isGlass -> glassShape(path, alpha, size)
+            ink.mode == TextMode.LIQUID -> glassShape(path, alpha, size)
+            ink.isGlass -> frostShape(path, alpha, size)
             else -> solidShape(path, GlassRenderer.fade(ink.color, alpha), size)
         }
+    }
+
+    /**
+     * Cristal escarchado: cuerpo blanco lechoso (más claro arriba), brillo suave en
+     * los bordes de arriba, sombra interna abajo y una sombra exterior difusa.
+     * Es el look de los relojes de cristal de iOS y HyperOS.
+     */
+    private fun frostShape(path: Path, alpha: Float, size: Float) {
+        val b = RectF()
+        path.computeBounds(b, true)
+        if (b.isEmpty) return
+        val t = ((size - 12f) / 40f).coerceIn(0f, 1f)
+
+        // 1. Sombra exterior difusa
+        val sh = Paint(Paint.ANTI_ALIAS_FLAG)
+        sh.color = GlassRenderer.withAlpha(Color.BLACK, (0.14f + 0.12f * t) * alpha)
+        sh.maskFilter = BlurMaskFilter(max(0.8f, size * 0.08f), BlurMaskFilter.Blur.NORMAL)
+        canvas.save()
+        canvas.translate(0f, max(0.5f, size * 0.035f))
+        canvas.drawPath(path, sh)
+        canvas.restore()
+
+        // 2. Cuerpo lechoso
+        val top = lerp(0.96f, 0.84f, t) * alpha
+        val bottom = lerp(0.88f, 0.60f, t) * alpha
+        val body = Paint(Paint.ANTI_ALIAS_FLAG)
+        body.shader = LinearGradient(0f, b.top, 0f, b.bottom, frost(top), frost(bottom), Shader.TileMode.CLAMP)
+        canvas.drawPath(path, body)
+
+        if (t > 0f) {
+            canvas.save()
+            canvas.clipPath(path)
+            // 3. Sombra interna en el borde de abajo (da grosor)
+            val inner = Paint(Paint.ANTI_ALIAS_FLAG)
+            inner.style = Paint.Style.STROKE
+            inner.strokeWidth = size * 0.07f
+            inner.color = GlassRenderer.withAlpha(0xFF4A4458.toInt(), 0.30f * t * alpha)
+            inner.maskFilter = BlurMaskFilter(max(0.6f, size * 0.03f), BlurMaskFilter.Blur.NORMAL)
+            canvas.save()
+            canvas.translate(0f, -size * 0.035f)
+            canvas.drawPath(path, inner)
+            canvas.restore()
+            // 4. Brillo suave en los bordes de arriba
+            val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+            glow.style = Paint.Style.STROKE
+            glow.strokeWidth = size * 0.06f
+            glow.color = white(0.85f * t * alpha)
+            glow.maskFilter = BlurMaskFilter(max(0.6f, size * 0.02f), BlurMaskFilter.Blur.NORMAL)
+            canvas.save()
+            canvas.translate(0f, size * 0.03f)
+            canvas.drawPath(path, glow)
+            canvas.restore()
+            canvas.restore()
+        }
+    }
+
+    /** Blanco con un toque del color del cristal del widget (si lo hay). */
+    private fun frost(a: Float): Int {
+        val tint = ink.tint
+        val r = 255 - ((255 - Color.red(tint)) * 0.18f).toInt()
+        val g = 255 - ((255 - Color.green(tint)) * 0.18f).toInt()
+        val bl = 255 - ((255 - Color.blue(tint)) * 0.18f).toInt()
+        return GlassRenderer.withAlpha(Color.rgb(r, g, bl), a)
     }
 
     private fun solidShape(path: Path, color: Int, size: Float) {

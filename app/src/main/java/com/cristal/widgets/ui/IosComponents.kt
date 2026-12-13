@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -453,4 +455,43 @@ fun Modifier.bouncyClick(onClick: () -> Unit): Modifier = composed {
             scaleY = scale
         }
         .clickable(interaction, indication = null, onClick = onClick)
+}
+
+/** Opciones como píldoras que saltan de línea si no caben (para listas largas). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PillChoices(title: String?, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val ios = LocalIos.current
+    val haptics = LocalHapticFeedback.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        if (title != null) {
+            Text(title, style = IosType.body, color = ios.label)
+            Spacer(Modifier.height(10.dp))
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEachIndexed { i, label ->
+                val isSel = i == selected
+                val bg by animateColorAsState(if (isSel) Color.White else ios.fill, label = "pill")
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(bg)
+                        .bouncyClick {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(i)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                ) {
+                    Text(
+                        label,
+                        style = IosType.subhead.copy(fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium),
+                        color = if (isSel) Color(0xFF111114) else ios.label,
+                    )
+                }
+            }
+        }
+    }
 }

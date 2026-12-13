@@ -16,6 +16,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
@@ -30,9 +31,11 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.width
+import com.cristal.widgets.MainActivity
 import com.cristal.widgets.WidgetSync
 import com.cristal.widgets.data.BatteryReader
 import com.cristal.widgets.data.CalendarRepository
+import com.cristal.widgets.data.Crop
 import com.cristal.widgets.data.PhotoStore
 import com.cristal.widgets.data.Prefs
 import com.cristal.widgets.data.WidgetKind
@@ -203,17 +206,45 @@ class NotesWidgetReceiver : GlanceAppWidgetReceiver() {
 // Fotos
 // ---------------------------------------------------------------------------
 
-class PhotoWidget : CristalWidget() {
+class PhotoWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        // Cada widget de fotos tiene sus propias fotos: necesitamos saber cuál es.
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        provideContent {
+            val version by WidgetSync.version.collectAsState()
+            key(version) { PhotoContent(context, Prefs(context), appWidgetId) }
+        }
+    }
+
     @Composable
-    override fun Content(prefs: Prefs) {
-        val context = LocalContext.current
+    private fun PhotoContent(context: Context, prefs: Prefs, appWidgetId: Int) {
         val (w, h) = widgetSize(170f, 170f)
-        prefs.photoRevision // redibujar al cambiar las fotos
-        val bitmap = PhotoRender.render(context, prefs, w, h, PhotoStore.current(context, prefs))
-        BitmapWidget(bitmap, "Foto", openAppAction(context, WidgetKind.PHOTO))
+        val file = PhotoStore.current(context, appWidgetId)
+        val bitmap = PhotoRender.render(
+            context, prefs, w, h, file,
+            crop = file?.let { PhotoStore.crop(context, appWidgetId, it) } ?: Crop(),
+            frame = PhotoStore.frame(context, appWidgetId),
+        )
+        BitmapWidget(bitmap, "Foto", openPhotoAction(context, appWidgetId))
     }
 }
 
+/** Abre la app en los ajustes de ESTE widget de fotos. */
+fun openPhotoAction(context: Context, appWidgetId: Int): Action = actionStartActivity(
+    Intent(context, MainActivity::class.java)
+        .setData(Uri.parse("cristal://widget/photo/$appWidgetId"))
+        .putExtra(MainActivity.EXTRA_WIDGET, WidgetKind.PHOTO.key)
+        .putExtra(MainActivity.EXTRA_PHOTO_ID, appWidgetId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+)
+
 class PhotoWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PhotoWidget()
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        PhotoStore.cleanup(context, appWidgetIds)
+    }
 }

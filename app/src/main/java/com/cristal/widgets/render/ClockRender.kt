@@ -56,105 +56,158 @@ object ClockRender {
     /** Letras de la hora un poco más juntas, como en iOS y HyperOS. */
     private const val TRACK = -0.03f
 
+    /**
+     * Calcula tamaño y estiramiento para que los números llenen la caja [boxW]×[boxH].
+     * La altura elegida estira los números hacia arriba; si el widget ya está lleno de
+     * alto, se usa todo el alto disponible y los números se vuelven más esbeltos.
+     */
+    private class Fit(val size: Float, val stretch: Float, val cap: Float)
+
+    private fun fit(widthAt100: Float, capAt100: Float, boxW: Float, boxH: Float, wantStretch: Float, scale: Float): Fit {
+        val bySize = boxW / widthAt100 * 100f * scale
+        val maxByHeight = boxH / capAt100 * 100f / wantStretch.coerceAtLeast(1f)
+        // Por ancho mientras quepa; si el alto manda, los números se hacen más esbeltos
+        // para seguir llenando todo el alto con la altura pedida.
+        val size = minOf(bySize, maxByHeight * scale).coerceIn(10f, 400f)
+        val natural = capAt100 * size / 100f
+        val stretch = minOf(wantStretch, boxH / natural).coerceAtLeast(0.5f)
+        return Fit(size, stretch, natural * stretch)
+    }
+
     private fun drawDigital(context: Context, f: Frame, prefs: Prefs, now: Long) {
         val look = prefs.clock
         val ink = Ink.of(context, look)
         val pt = Painter(f.canvas, ink)
         val date = Date(now)
+        val locale = Locale.getDefault()
         val hours = DateFormat.format(if (prefs.clock24h) "HH" else "h", date).toString()
         val minutes = DateFormat.format("mm", date).toString()
-        val time = "$hours:$minutes"
         val longDate = DateFormat.format(datePattern(), date).toString().replaceFirstChar { it.uppercase() }
-        val shortDate = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM"), date)
+        val shortDate = DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEdMMM"), date)
             .toString().replace(".", "").replaceFirstChar { it.uppercase() }
         val weekday = DateFormat.format("EEEE", date).toString().replaceFirstChar { it.uppercase() }
-        val dayMonth = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "dMMMM"), date).toString()
+        val month = DateFormat.format("LLLL", date).toString().replaceFirstChar { it.uppercase() }
+        val dayMonth = DateFormat.format(DateFormat.getBestDateTimePattern(locale, "dMMMM"), date).toString()
+        val dayNum = DateFormat.format("d", date).toString()
         val w = f.widthDp
         val h = f.heightDp
-        val stretch = look.heightScale
+        val pad = 10f
         val labelTf = ink.label(600)
         val probe = Paint().apply { typeface = ink.display; textSize = 100f; letterSpacing = TRACK }
         fun widthAt100(s: String) = probe.measureText(s.replace(Regex("[0-9]"), "8"))
         val capAt100 = capHeight(probe, "88")
         val alignStart = prefs.clockAlign == 1
+        val minAlpha = if (prefs.clockTwoTone) 0.5f else 1f
+
+        /** Dibuja "HH:mm" con los minutos opcionalmente en otro tono. */
+        fun drawTime(x: Float, base: Float, fit: Fit, align: Align) {
+            val head = "$hours:"
+            val wHead = probe.measureText(head) * fit.size / 100f
+            val wAll = probe.measureText("$head$minutes") * fit.size / 100f
+            val left = when (align) {
+                Align.LEFT -> x
+                Align.CENTER -> x - wAll / 2f
+                Align.RIGHT -> x - wAll
+            }
+            pt.text(head, left, base, ink.display, fit.size, stretch = fit.stretch, scaled = false, tracking = TRACK)
+            pt.text(minutes, left + wHead, base, ink.display, fit.size, alpha = minAlpha, stretch = fit.stretch, scaled = false, tracking = TRACK)
+        }
 
         when (prefs.clockLayout) {
-            // ---- Apilado (HyperOS): horas encima de minutos, muy grandes ----
+            // ---- Vertical: horas encima de minutos (HyperOS) ----
             1 -> {
-                val dateSize = (min(15f, h * 0.085f) * look.textScale).coerceIn(9f, 24f)
-                val showDate = h >= 110f && prefs.clockDatePosition != 2
-                val dateBlock = if (showDate) dateSize * 1.8f else 0f
-                val gap = 0.1f
-                val byW = (w - SIDE * 2) / maxOf(widthAt100(hours), widthAt100(minutes)) * 100f
-                val byH = (h - 20f - dateBlock) / (capAt100 * stretch * (2f + gap)) * 100f
-                val size = (min(byW, byH) * look.textScale).coerceIn(12f, 300f)
-                val cap = capAt100 * size / 100f * stretch
-                val block = cap * (2f + gap) + dateBlock
+                val dateSize = (min(15f, h * 0.075f) * look.textScale).coerceIn(9f, 24f)
+                val showDate = h >= 120f && prefs.clockDatePosition != 2
+                val dateBlock = if (showDate) dateSize * 1.7f else 0f
+                val gap = 0.08f
+                val lineW = maxOf(widthAt100(hours), widthAt100(minutes))
+                val fit = fit(lineW, capAt100, w - pad * 2, (h - pad * 2 - dateBlock) / (2f + gap), look.heightScale, look.textScale)
+                val block = fit.cap * (2f + gap) + dateBlock
                 val top = (h - block) / 2f
                 val align = if (alignStart) Align.LEFT else Align.CENTER
-                val x = if (alignStart) SIDE else w / 2f
+                val x = if (alignStart) pad + 4f else w / 2f
                 var y = top
                 if (showDate) {
-                    pt.text(shortDate, x, y + dateSize * 0.75f, labelTf, dateSize, align, alpha = 0.85f, maxWidth = w - SIDE * 2, scaled = false)
+                    pt.text(shortDate, x, y + dateSize * 0.78f, labelTf, dateSize, align, alpha = 0.85f, maxWidth = w - pad * 2, scaled = false)
                     y += dateBlock
                 }
-                pt.text(hours, x, y + cap, ink.display, size, align, stretch = stretch, scaled = false, tracking = TRACK)
-                pt.text(minutes, x, y + cap * (2f + gap), ink.display, size, align, stretch = stretch, scaled = false, tracking = TRACK)
+                pt.text(hours, x, y + fit.cap, ink.display, fit.size, align, stretch = fit.stretch, scaled = false, tracking = TRACK)
+                pt.text(minutes, x, y + fit.cap * (2f + gap), ink.display, fit.size, align, alpha = minAlpha, stretch = fit.stretch, scaled = false, tracking = TRACK)
             }
 
             // ---- Lateral: hora a la izquierda, día y fecha a la derecha ----
             2 -> {
-                val split = w * 0.6f
-                val byW = (split - SIDE - 10f) / widthAt100(time) * 100f
-                val byH = (h - 24f) / (capAt100 * stretch) * 100f
-                val size = (min(byW, byH) * look.textScale).coerceIn(12f, 260f)
-                val cap = capAt100 * size / 100f * stretch
-                val base = (h + cap) / 2f
-                pt.text(time, SIDE, base, ink.display, size, stretch = stretch, scaled = false, tracking = TRACK)
-                val timeW = probe.measureText(time) * size / 100f
-                val lineX = SIDE + timeW + 12f
-                val line = Path().apply { addRoundRect(android.graphics.RectF(lineX, base - cap, lineX + 1.6f, base), 1f, 1f, Path.Direction.CW) }
+                val split = w * 0.62f
+                val fit = fit(widthAt100("$hours:$minutes"), capAt100, split - pad - 8f, h - pad * 2, look.heightScale, look.textScale)
+                val base = (h + fit.cap) / 2f
+                drawTime(pad + 2f, base, fit, Align.LEFT)
+                val timeW = probe.measureText("$hours:$minutes") * fit.size / 100f
+                val lineX = pad + 2f + timeW + 12f
+                val line = Path().apply { addRoundRect(android.graphics.RectF(lineX, base - fit.cap, lineX + 1.6f, base), 1f, 1f, Path.Direction.CW) }
                 pt.shape(line, alpha = 0.45f)
                 val tx = lineX + 12f
-                val colW = w - tx - SIDE
-                val big = (min(18f, cap * 0.38f) * look.textScale).coerceIn(10f, 26f)
-                pt.text(weekday, tx, base - cap + big, labelTf, big, maxWidth = colW, scaled = false)
-                pt.text(dayMonth, tx, base - cap + big * 2.3f, ink.label(500), big * 0.82f, alpha = 0.75f, maxWidth = colW, scaled = false)
-                if (cap > big * 3.4f) {
-                    pt.text(DateFormat.format("yyyy", date).toString(), tx, base, ink.label(500), big * 0.72f, alpha = 0.5f, maxWidth = colW, scaled = false)
-                }
+                val colW = w - tx - pad
+                val big = (min(18f, fit.cap * 0.36f) * look.textScale).coerceIn(10f, 26f)
+                pt.text(weekday, tx, base - fit.cap + big, labelTf, big, maxWidth = colW, scaled = false)
+                pt.text(dayMonth, tx, base - fit.cap + big * 2.3f, ink.label(500), big * 0.82f, alpha = 0.75f, maxWidth = colW, scaled = false)
             }
 
-            // ---- Esencial: sólo la hora, lo más grande posible ----
+            // ---- Sólo la hora, lo más grande posible ----
             3 -> {
-                val byW = (w - SIDE * 2) / widthAt100(time) * 100f
-                val byH = (h - 16f) / (capAt100 * stretch) * 100f
-                val size = (min(byW, byH) * look.textScale).coerceIn(12f, 300f)
-                val cap = capAt100 * size / 100f * stretch
+                val fit = fit(widthAt100("$hours:$minutes"), capAt100, w - pad * 2, h - pad * 2, look.heightScale, look.textScale)
                 val align = if (alignStart) Align.LEFT else Align.CENTER
-                pt.text(time, if (alignStart) SIDE else w / 2f, (h + cap) / 2f, ink.display, size, align, stretch = stretch, scaled = false, tracking = TRACK)
+                drawTime(if (alignStart) pad else w / 2f, (h + fit.cap) / 2f, fit, align)
             }
 
-            // ---- Clásico (iOS): fecha arriba o abajo y la hora grande ----
+            // ---- Póster: números escalonados con mes, día de la semana y fecha alrededor ----
+            4 -> {
+                val small = (min(16f, h * 0.09f) * look.textScale).coerceIn(9f, 24f)
+                val fitBox = fit(
+                    widthAt100(hours) + widthAt100(minutes) + 30f,
+                    capAt100, w - pad * 2, (h - pad * 2 - small * 2.4f) / 1.32f, look.heightScale, look.textScale,
+                )
+                val cap = fitBox.cap
+                val wh = probe.measureText(hours) * fitBox.size / 100f
+                val total = wh + probe.measureText(minutes) * fitBox.size / 100f + fitBox.size * 0.12f
+                val left = (w - total) / 2f
+                val top = (h - cap * 1.32f) / 2f
+                val baseH = top + cap
+                val baseM = top + cap * 1.32f
+                pt.text(hours, left, baseH, ink.display, fitBox.size, stretch = fitBox.stretch, scaled = false, tracking = TRACK)
+                val mx = left + wh + fitBox.size * 0.12f
+                pt.text(minutes, mx, baseM, ink.display, fitBox.size, alpha = minAlpha, stretch = fitBox.stretch, scaled = false, tracking = TRACK)
+                // Palabras alrededor
+                pt.text(month.uppercase(locale), mx, top + cap * 0.32f - small * 0.2f, labelTf, small, maxWidth = w - mx - pad, scaled = false)
+                pt.text(weekday.uppercase(locale), left, baseM + small * 1.3f, labelTf, small, alpha = 0.9f, maxWidth = w / 2f, scaled = false)
+                // Día del mes en un círculo
+                val r = small * 1.15f
+                val cx = (w - pad - r).coerceAtLeast(mx + r)
+                val cy = (top - small * 0.4f).coerceAtLeast(pad + r)
+                val ring = Path().apply {
+                    addCircle(cx, cy, r, Path.Direction.CW)
+                    op(Path().apply { addCircle(cx, cy, r - 1.6f, Path.Direction.CW) }, Path.Op.DIFFERENCE)
+                }
+                pt.shape(ring, alpha = 0.9f)
+                pt.text(dayNum, cx, cy + small * 0.36f, labelTf, small, Align.CENTER, scaled = false)
+            }
+
+            // ---- Horizontal (iOS): fecha arriba o abajo y la hora grande ----
             else -> {
                 val showDate = prefs.clockDatePosition != 2 && h >= 64f
-                val dateSize = (min(16f, h * 0.12f) * look.textScale).coerceIn(9f, 28f)
-                val dateBlock = if (showDate) dateSize * 1.7f else 0f
-                val byWidth = (w - SIDE * 2) / widthAt100(time) * 100f
-                val byHeight = (h - 20f - dateBlock) / (capAt100 * stretch) * 100f
-                val timeSize = (min(byWidth, byHeight) * look.textScale).coerceIn(12f, 260f)
-                val cap = capAt100 * timeSize / 100f * stretch
+                val dateSize = (min(16f, h * 0.11f) * look.textScale).coerceIn(9f, 28f)
+                val dateBlock = if (showDate) dateSize * 1.6f else 0f
+                val fit = fit(widthAt100("$hours:$minutes"), capAt100, w - pad * 2, h - pad * 2 - dateBlock, look.heightScale, look.textScale)
                 val align = if (alignStart) Align.LEFT else Align.CENTER
-                val x = if (alignStart) SIDE else w / 2f
-                val top = (h - cap - dateBlock) / 2f
-                var timeBase = top + cap
+                val x = if (alignStart) pad + 4f else w / 2f
+                val top = (h - fit.cap - dateBlock) / 2f
+                var timeBase = top + fit.cap
                 if (showDate && prefs.clockDatePosition == 0) {
-                    pt.text(longDate, x, top + dateSize * 0.72f, labelTf, dateSize, align, alpha = 0.85f, maxWidth = w - SIDE * 2, scaled = false)
+                    pt.text(longDate, x, top + dateSize * 0.74f, labelTf, dateSize, align, alpha = 0.85f, maxWidth = w - pad * 2, scaled = false)
                     timeBase += dateBlock
                 }
-                pt.text(time, x, timeBase, ink.display, timeSize, align, stretch = stretch, scaled = false, tracking = TRACK)
+                drawTime(x, timeBase, fit, align)
                 if (showDate && prefs.clockDatePosition == 1) {
-                    pt.text(longDate, x, timeBase + dateBlock - dateSize * 0.35f, labelTf, dateSize, align, alpha = 0.85f, maxWidth = w - SIDE * 2, scaled = false)
+                    pt.text(longDate, x, timeBase + dateBlock - dateSize * 0.3f, labelTf, dateSize, align, alpha = 0.85f, maxWidth = w - pad * 2, scaled = false)
                 }
             }
         }
