@@ -38,10 +38,10 @@ object GlassRenderer {
 
     private const val MAX_PIXELS = 1_000_000f
 
-    fun frame(context: Context, widthDp: Float, heightDp: Float): Frame {
-        val wDp = widthDp.coerceAtLeast(40f)
-        val hDp = heightDp.coerceAtLeast(40f)
-        var scale = context.resources.displayMetrics.density
+    fun frame(context: Context, widthDp: Float, heightDp: Float, maxScale: Float = 4f): Frame {
+        val wDp = widthDp.coerceAtLeast(20f)
+        val hDp = heightDp.coerceAtLeast(20f)
+        var scale = context.resources.displayMetrics.density.coerceAtMost(maxScale)
         if (wDp * hDp * scale * scale > MAX_PIXELS) scale = sqrt(MAX_PIXELS / (wDp * hDp))
         val w = (wDp * scale).roundToInt().coerceAtLeast(1)
         val h = (hDp * scale).roundToInt().coerceAtLeast(1)

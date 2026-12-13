@@ -4,11 +4,11 @@ Widgets transparentes con estilo iOS y cristal líquido para Android. Cada widge
 
 | Widget | Qué muestra | Al tocarlo |
 |---|---|---|
-| 🕒 **Reloj** | Digital (fecha arriba o abajo, 12/24 h, segundos) o analógico con esfera de cristal, clara u oscura | Abre tus alarmas |
+| 🕒 **Reloj** | Digital con tu fuente, color o cristal líquido, altura de los números ajustable y fondo transparente; o analógico con esfera de cristal, clara u oscura | Abre tus alarmas |
 | 🌤️ **Clima** | Ciudad, temperatura, estado, máx./mín., pronóstico por horas (mediano) y por días (grande), fondo de cielo opcional | Lo actualiza |
 | 🔋 **Batería** | Anillo de carga como en iOS, porcentaje, rayo al cargar, amarillo en ahorro de energía | Lo actualiza |
 | 📅 **Calendario** | Día en grande, próximos eventos y el mes completo (grande) | Abre el calendario |
-| 📝 **Notas** | Lista tipo Recordatorios: toca una nota para marcarla | Marca la nota / ＋ abre la app |
+| 📝 **Notas** | Lista tipo Recordatorios desplazable, con color de encabezado a tu gusto | Círculo = marcar · texto = editar · ✕ = borrar · ＋ = escribir (en una ventanita, sin abrir la app) |
 
 **Personalización por widget:** 20 familias de fuentes (moderna tipo iOS, redondas, serif, y retro/cuadradas: Tecno, Píxel, Arcade, Futuro, Industrial, Terminal, Art déco…), grosor, tamaño del texto, color libre o **texto de cristal** (translúcido con brillo), y color de acento.
 
@@ -25,9 +25,11 @@ La app muestra una vista previa exacta de cada widget sobre un fondo de prueba (
 
 Requiere Android 8.0 o superior. El segundero del reloj analógico necesita Android 12.
 
+El reloj digital se redibuja al empezar cada minuto para poder usar tu fuente. Si tu teléfono no permite alarmas exactas, la app te lleva al ajuste **Alarmas y recordatorios**; mientras tanto el reloj usa la fuente del sistema.
+
 ## Sobre el efecto de cristal
 
-Android no permite que un widget desenfoque el fondo de pantalla que tiene detrás (a diferencia de iOS). Por eso el efecto se construye por capas: un cuerpo translúcido, un reflejo diagonal, una luz superior, una sombra interior y un borde que brilla en las esquinas. Con un fondo de pantalla colorido se ve muy bien. Si prefieres que sólo flote el texto, usa el estilo **Invisible**.
+Android no permite que un widget desenfoque el fondo de pantalla que tiene detrás (a diferencia de iOS). Por eso el efecto se construye por capas: un cuerpo translúcido, un reflejo diagonal, una luz superior, una sombra interior y un borde que brilla en las esquinas. Con un fondo de pantalla colorido se ve muy bien. Si prefieres que sólo floten las letras, elige **Fondo: Transparente** en cada widget: el texto queda en cristal líquido o del color que elijas.
 
 ## Privacidad
 

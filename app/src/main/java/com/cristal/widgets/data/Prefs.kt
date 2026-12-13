@@ -61,8 +61,20 @@ class PrefStore(context: Context) {
     }
 }
 
-/** Tipografía y color del texto de un widget. */
-class WidgetLook(store: PrefStore, kind: WidgetKind, defFamily: String, defWeight: Int, defAccent: Int) {
+object Background {
+    const val GLASS = 0
+    const val NONE = 1
+}
+
+/** Tipografía, color del texto y fondo de un widget. */
+class WidgetLook(
+    store: PrefStore,
+    kind: WidgetKind,
+    defFamily: String,
+    defWeight: Int,
+    defAccent: Int,
+    defBackground: Int = Background.GLASS,
+) {
     private val k = kind.key
     var fontFamily by store.string("${k}_font", defFamily)
     var fontWeight by store.int("${k}_weight", defWeight)
@@ -71,7 +83,13 @@ class WidgetLook(store: PrefStore, kind: WidgetKind, defFamily: String, defWeigh
     var textMode by store.int("${k}_text_mode", TextMode.GLASS)
     var textColor by store.int("${k}_text_color", Color.WHITE)
     var textScale by store.float("${k}_text_scale", 1f)
+    /** Estira los números grandes hacia arriba (1 = normal). */
+    var heightScale by store.float("${k}_height", 1f)
     var accent by store.int("${k}_accent", defAccent)
+    /** Cristal detrás del widget o totalmente transparente. */
+    var background by store.int("${k}_background", defBackground)
+    /** Iconos a color (si no, del mismo estilo que el texto). */
+    var colorIcons by store.bool("${k}_color_icons", false)
 }
 
 class Prefs(context: Context) {
@@ -87,11 +105,11 @@ class Prefs(context: Context) {
     var cornerRadius by store.float("corner", 24f)
 
     // ---- Apariencia de cada widget ----
-    val clock = WidgetLook(store, WidgetKind.CLOCK, "inter", 300, 0xFFFF9F0A.toInt())
+    val clock = WidgetLook(store, WidgetKind.CLOCK, "inter", 600, 0xFFFF9F0A.toInt(), Background.NONE)
     val weather = WidgetLook(store, WidgetKind.WEATHER, "inter", 300, 0xFF64D2FF.toInt())
     val battery = WidgetLook(store, WidgetKind.BATTERY, "inter", 600, 0xFF30D158.toInt())
-    val calendar = WidgetLook(store, WidgetKind.CALENDAR, "inter", 300, 0xFFFF453A.toInt())
-    val notes = WidgetLook(store, WidgetKind.NOTES, "inter", 700, 0xFFFF9F0A.toInt())
+    val calendar = WidgetLook(store, WidgetKind.CALENDAR, "inter", 300, 0xFFFF6961.toInt())
+    val notes = WidgetLook(store, WidgetKind.NOTES, "inter", 700, 0xFFFFFFFF.toInt())
 
     fun look(kind: WidgetKind): WidgetLook = when (kind) {
         WidgetKind.CLOCK -> clock
@@ -123,7 +141,7 @@ class Prefs(context: Context) {
     var refreshMinutes by store.int("refresh_min", 30)
 
     // ---- Batería ----
-    var batteryLevelColors by store.bool("battery_colors", true)
+    var batteryLevelColors by store.bool("battery_colors", false)
 
     // ---- Calendario ----
     var calendarDays by store.int("cal_days", 7)

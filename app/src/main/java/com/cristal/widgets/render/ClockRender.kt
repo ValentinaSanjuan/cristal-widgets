@@ -5,10 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Shader
 import android.text.format.DateFormat
-import com.cristal.widgets.data.FontCatalog
-import com.cristal.widgets.data.FontFace
 import com.cristal.widgets.data.Prefs
 import com.cristal.widgets.data.TextMode
 import com.cristal.widgets.glass.Frame
@@ -20,9 +19,8 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Medidas y colores del reloj digital, compartidos por el widget real y la vista previa. */
-data class DigitalSpec(
-    val face: FontFace,
+/** Medidas del reloj de respaldo (TextClock con la fuente del sistema). */
+data class TextClockSpec(
     val timePattern: String,
     val datePattern: String,
     val timeSize: Float,
@@ -37,156 +35,188 @@ data class DigitalSpec(
 object ClockRender {
 
     const val ANALOG_PADDING = 12f
-    private const val SIDE_PADDING = 18f
+    private const val SIDE = 16f
 
-    fun digitalSpec(context: Context, prefs: Prefs, w: Float, h: Float): DigitalSpec {
+    private fun timePattern(prefs: Prefs, seconds: Boolean) =
+        (if (prefs.clock24h) "HH:mm" else "h:mm") + if (seconds) ":ss" else ""
+
+    private fun datePattern() = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
+
+    /**
+     * Reloj digital completo como imagen: aquí sí se aplican tu fuente, el color,
+     * el cristal líquido y la altura de los números. Se redibuja cada minuto.
+     */
+    fun digital(context: Context, prefs: Prefs, w: Float, h: Float, now: Long): Bitmap {
+        val f = GlassRenderer.frame(context, w, h)
+        drawBackdrop(f, prefs, prefs.clock)
+        drawDigital(context, f, prefs, now)
+        return f.bitmap
+    }
+
+    private fun drawDigital(context: Context, f: Frame, prefs: Prefs, now: Long) {
         val look = prefs.clock
-        val face = FontCatalog.face(look.fontFamily, look.fontWeight)
-        val tf = FontCatalog.typeface(context, face)
-        val pattern = (if (prefs.clock24h) "HH:mm" else "h:mm") + if (prefs.clockSeconds) ":ss" else ""
+        val ink = Ink.of(context, look)
+        val pt = Painter(f.canvas, ink)
+        val date = Date(now)
+        val time = DateFormat.format(timePattern(prefs, false), date).toString()
+        val dateText = DateFormat.format(datePattern(), date).toString().replaceFirstChar { it.uppercase() }
+        val w = f.widthDp
+        val h = f.heightDp
+        val stretch = look.heightScale
+        val showDate = prefs.clockDatePosition != 2 && h >= 64f
+        val dateTf = ink.label(600)
+
+        // Tamaño de la hora: lo más grande posible sin salirse, contando la altura extra.
+        val probe = Paint().apply { typeface = ink.display; textSize = 100f }
+        // Medimos con "8" en lugar de cada número para que el tamaño no salte cada minuto.
+        val sample = time.replace(Regex("[0-9]"), "8")
+        val widthAt100 = probe.measureText(sample)
+        val capAt100 = capHeight(probe, sample)
+        val dateSize = (min(16f, h * 0.12f) * look.textScale).coerceIn(9f, 28f)
+        val dateBlock = if (showDate) dateSize * 1.7f else 0f
+        val byWidth = (w - SIDE * 2) / widthAt100 * 100f
+        val byHeight = (h - 20f - dateBlock) / (capAt100 * stretch) * 100f
+        val timeSize = (min(byWidth, byHeight) * look.textScale).coerceIn(12f, 260f)
+        val cap = capAt100 * timeSize / 100f * stretch
+
+        val alignStart = prefs.clockAlign == 1
+        val align = if (alignStart) Align.LEFT else Align.CENTER
+        val x = if (alignStart) SIDE else w / 2f
+        val total = cap + dateBlock
+        val top = (h - total) / 2f
+        val dateCap = dateSize * 0.72f
+
+        var timeBase = top + cap
+        if (showDate && prefs.clockDatePosition == 0) {
+            pt.text(dateText, x, top + dateCap, dateTf, dateSize, align, alpha = 0.85f, maxWidth = w - SIDE * 2, scaled = false)
+            timeBase += dateBlock
+        }
+        pt.text(time, x, timeBase, ink.display, timeSize, align, stretch = stretch, scaled = false)
+        if (showDate && prefs.clockDatePosition == 1) {
+            pt.text(dateText, x, timeBase + dateBlock - dateSize * 0.35f, dateTf, dateSize, align, alpha = 0.85f, maxWidth = w - SIDE * 2, scaled = false)
+        }
+    }
+
+    /** Altura real de los números (sin el espacio de acentos de la fuente). */
+    private fun capHeight(p: Paint, text: String): Float {
+        val r = android.graphics.Rect()
+        p.getTextBounds(text, 0, text.length, r)
+        return r.height().toFloat().coerceAtLeast(p.textSize * 0.5f)
+    }
+
+    /** Medidas para el reloj de respaldo (cuando Android no permite alarmas exactas). */
+    fun textClockSpec(prefs: Prefs, w: Float, h: Float): TextClockSpec {
+        val look = prefs.clock
+        val pattern = timePattern(prefs, prefs.clockSeconds)
         val showDate = prefs.clockDatePosition != 2 && h >= 70f
-
-        val p = Paint().apply { typeface = tf; textSize = 100f }
-        val sample = if (prefs.clockSeconds) "00:00:00" else "00:00"
-        val widthAt100 = p.measureText(sample)
-        val fm = p.fontMetrics
-        val heightAt100 = fm.descent - fm.ascent
-
         val dateSize = (min(15f, h * 0.11f) * look.textScale).coerceIn(9f, 26f)
-        val dateSpace = if (showDate) dateSize * 1.5f else 0f
-        val byWidth = (w - SIDE_PADDING * 2) / widthAt100 * 100f
-        val byHeight = (h - 18f - dateSpace) / heightAt100 * 100f
+        val chars = pattern.length * 0.6f
+        val byWidth = (w - SIDE * 2) / chars
+        val byHeight = (h - 18f - if (showDate) dateSize * 1.5f else 0f) * 0.8f
         val timeSize = (min(byWidth, byHeight) * look.textScale).coerceIn(12f, 220f)
-
         val glass = look.textMode == TextMode.GLASS
         val base = if (glass) Color.WHITE else look.textColor
-        return DigitalSpec(
-            face = face,
+        return TextClockSpec(
             timePattern = pattern,
-            datePattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"),
+            datePattern = datePattern(),
             timeSize = timeSize,
             dateSize = dateSize,
             dateTop = showDate && prefs.clockDatePosition == 0,
             dateBottom = showDate && prefs.clockDatePosition == 1,
             alignStart = prefs.clockAlign == 1,
             timeColor = GlassRenderer.fade(base, if (glass) 0.86f else 1f),
-            dateColor = GlassRenderer.fade(base, if (glass) 0.78f else 0.8f),
+            dateColor = GlassRenderer.fade(base, 0.8f),
         )
     }
 
-    /** Fondo del widget real: el cristal y, si es analógico, la esfera. Las manecillas y los números del reloj digital los pone Android encima. */
-    fun widgetBackground(context: Context, prefs: Prefs, w: Float, h: Float): Bitmap {
+    /** Fondo del reloj analógico: cristal (o nada) y la esfera. Las manecillas las pone Android. */
+    fun analogBackground(context: Context, prefs: Prefs, w: Float, h: Float): Bitmap {
         val f = GlassRenderer.frame(context, w, h)
-        GlassRenderer.drawBackground(f, prefs.glassStyle())
-        if (prefs.clockStyle == 1) drawDial(context, f, prefs)
+        drawBackdrop(f, prefs, prefs.clock)
+        drawDial(context, f, prefs)
         return f.bitmap
     }
 
-    /** Vista previa completa (con la hora dibujada) para la app. */
+    /** Fondo para el reloj de respaldo con TextClock. */
+    fun plainBackground(context: Context, prefs: Prefs, w: Float, h: Float): Bitmap {
+        val f = GlassRenderer.frame(context, w, h, maxScale = 2f)
+        drawBackdrop(f, prefs, prefs.clock)
+        return f.bitmap
+    }
+
+    /** Vista previa para la app. */
     fun preview(context: Context, prefs: Prefs, w: Float, h: Float, now: Long): Bitmap {
+        if (prefs.clockStyle != 1) return digital(context, prefs, w, h, now)
         val f = GlassRenderer.frame(context, w, h)
-        GlassRenderer.drawBackground(f, prefs.glassStyle())
-        if (prefs.clockStyle == 1) {
-            val (cx, cy, d) = drawDial(context, f, prefs)
-            drawHands(f, prefs, cx, cy, d, now)
-        } else {
-            drawDigital(context, f, prefs, now)
-        }
+        drawBackdrop(f, prefs, prefs.clock)
+        val (cx, cy, d) = drawDial(context, f, prefs)
+        drawHands(f, prefs, cx, cy, d, now)
         return f.bitmap
     }
 
-    private fun drawDigital(context: Context, f: Frame, prefs: Prefs, now: Long) {
-        val spec = digitalSpec(context, prefs, f.widthDp, f.heightDp)
-        val ink = Ink.of(context, prefs.clock)
-        val painter = Painter(f.canvas, ink)
-        val timeTf = FontCatalog.typeface(context, spec.face)
-        val dateTf = if (spec.face.systemName != null) FontCatalog.typeface(context, "system", 500) else FontCatalog.ui(context, 600)
-        val date = Date(now)
-        val time = DateFormat.format(spec.timePattern, date).toString()
-        val dateText = DateFormat.format(spec.datePattern, date).toString()
-
-        val tp = Paint().apply { typeface = timeTf; textSize = spec.timeSize }
-        val tfm = tp.fontMetrics
-        val timeH = tfm.descent - tfm.ascent
-        val dp = Paint().apply { typeface = dateTf; textSize = spec.dateSize }
-        val dfm = dp.fontMetrics
-        val dateH = dfm.descent - dfm.ascent
-        val total = timeH + (if (spec.dateTop || spec.dateBottom) dateH else 0f)
-        var y = (f.heightDp - total) / 2f
-
-        val align = if (spec.alignStart) Align.LEFT else Align.CENTER
-        val x = if (spec.alignStart) SIDE_PADDING else f.widthDp / 2f
-        val unscale = 1f / ink.scale // las medidas ya incluyen el tamaño elegido
-        if (spec.dateTop) {
-            painter.text(dateText, x, y - dfm.ascent, dateTf, spec.dateSize * unscale, align, color = spec.dateColor)
-            y += dateH
-        }
-        painter.text(time, x, y - tfm.ascent, timeTf, spec.timeSize * unscale, align, color = spec.timeColor)
-        y += timeH
-        if (spec.dateBottom) {
-            painter.text(dateText, x, y - dfm.ascent, dateTf, spec.dateSize * unscale, align, color = spec.dateColor)
-        }
-    }
-
-    /** Dibuja la esfera y devuelve (centroX, centroY, diámetro). Debe coincidir con dónde Android pone las manecillas. */
+    /** Dibuja la esfera y devuelve (centroX, centroY, diámetro). Coincide con dónde Android pone las manecillas. */
     private fun drawDial(context: Context, f: Frame, prefs: Prefs): Triple<Float, Float, Float> {
         val c = f.canvas
-        val w = f.widthDp
-        val h = f.heightDp
-        val d = min(200f, min(w, h) - ANALOG_PADDING * 2)
+        val d = min(200f, min(f.widthDp, f.heightDp) - ANALOG_PADDING * 2)
         val r = d / 2f
-        val cx = w / 2f
-        val cy = h / 2f
+        val cx = f.widthDp / 2f
+        val cy = f.heightDp / 2f
         val ink = Ink.of(context, prefs.clock)
-        val painter = Painter(c, ink)
+        val pt = Painter(c, ink)
 
-        val markColor: Int?
-        when (prefs.clockDial) {
+        val markColor: Int? = when (prefs.clockDial) {
             1 -> {
                 c.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF2FFFFFF.toInt() })
-                markColor = 0xFF1C1C1E.toInt()
+                0xFF1C1C1E.toInt()
             }
             2 -> {
                 c.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEB1C1C1E.toInt() })
-                markColor = Color.WHITE
+                Color.WHITE
             }
             else -> {
-                c.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x14FFFFFF })
+                c.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x12FFFFFF })
                 c.drawCircle(cx, cy, r - 0.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     strokeWidth = 1f
-                    shader = LinearGradient(cx, cy - r, cx, cy + r, 0x99FFFFFF.toInt(), 0x14FFFFFF, Shader.TileMode.CLAMP)
+                    shader = LinearGradient(cx, cy - r, cx, cy + r, 0x99FFFFFF.toInt(), 0x22FFFFFF, Shader.TileMode.CLAMP)
                 })
-                markColor = null
+                null
             }
         }
 
-        val tickColor = markColor ?: painter.shapeColor()
-        val minor = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = GlassRenderer.fade(tickColor, 0.45f); strokeWidth = r * 0.012f; strokeCap = Paint.Cap.ROUND
-        }
-        val major = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = tickColor; strokeWidth = r * 0.03f; strokeCap = Paint.Cap.ROUND
-        }
+        // Marcas de minutos y horas
+        val ticks = Path()
+        val major = Path()
         for (i in 0 until 60) {
             val a = Math.toRadians(i * 6.0 - 90)
             val isHour = i % 5 == 0
-            val r1 = r * (if (isHour) 0.86f else 0.9f)
+            val r1 = r * (if (isHour) 0.85f else 0.9f)
             val r2 = r * 0.94f
-            c.drawLine(
-                cx + (cos(a) * r1).toFloat(), cy + (sin(a) * r1).toFloat(),
-                cx + (cos(a) * r2).toFloat(), cy + (sin(a) * r2).toFloat(),
-                if (isHour) major else minor,
-            )
+            val w = r * (if (isHour) 0.028f else 0.012f)
+            val x1 = cx + (cos(a) * r1).toFloat()
+            val y1 = cy + (sin(a) * r1).toFloat()
+            val x2 = cx + (cos(a) * r2).toFloat()
+            val y2 = cy + (sin(a) * r2).toFloat()
+            val seg = Path()
+            val len = kotlin.math.hypot(x2 - x1, y2 - y1)
+            seg.addRoundRect(android.graphics.RectF(-w / 2, -w / 2, len + w / 2, w / 2), w / 2, w / 2, Path.Direction.CW)
+            seg.transform(android.graphics.Matrix().apply {
+                setRotate(Math.toDegrees(kotlin.math.atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())).toFloat())
+                postTranslate(x1, y1)
+            })
+            (if (isHour) major else ticks).op(seg, Path.Op.UNION)
         }
-        val numSize = r * 0.21f / ink.scale
-        val fm = painter.paintFor(ink.display, numSize).fontMetrics
+        pt.shape(ticks, alpha = 0.45f, color = markColor)
+        pt.shape(major, color = markColor)
+
+        val numSize = r * 0.21f
+        val fm = pt.paintFor(ink.display, numSize / ink.scale).fontMetrics
         val mid = -(fm.ascent + fm.descent) / 2f
         for (n in 1..12) {
             val a = Math.toRadians(n * 30.0 - 90)
-            val nx = cx + (cos(a) * r * 0.7f).toFloat()
-            val ny = cy + (sin(a) * r * 0.7f).toFloat()
-            painter.text(n.toString(), nx, ny + mid, ink.display, numSize, Align.CENTER, color = markColor)
+            val nx = cx + (cos(a) * r * 0.68f).toFloat()
+            val ny = cy + (sin(a) * r * 0.68f).toFloat()
+            pt.text(n.toString(), nx, ny + mid, ink.display, numSize, Align.CENTER, color = markColor, scaled = false)
         }
         return Triple(cx, cy, d)
     }
@@ -198,7 +228,7 @@ object ClockRender {
         val cal = Calendar.getInstance().apply { timeInMillis = now }
         val sec = cal.get(Calendar.SECOND)
         val min = cal.get(Calendar.MINUTE) + sec / 60f
-        val hour = (cal.get(Calendar.HOUR) + min / 60f)
+        val hour = cal.get(Calendar.HOUR) + min / 60f
         val handColor = when {
             prefs.clockDial == 1 -> 0xFF1C1C1E.toInt()
             prefs.clockDial == 0 && prefs.clock.textMode == TextMode.COLOR -> prefs.clock.textColor

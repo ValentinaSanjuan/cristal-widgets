@@ -5,7 +5,7 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import com.cristal.widgets.widgets.BatteryWidget
 import com.cristal.widgets.widgets.CalendarWidget
-import com.cristal.widgets.widgets.ClockWidget
+import com.cristal.widgets.widgets.ClockTicker
 import com.cristal.widgets.widgets.NotesWidget
 import com.cristal.widgets.widgets.WeatherWidget
 import com.cristal.widgets.work.RefreshWorker
@@ -22,6 +22,8 @@ class CristalApp : Application() {
     override fun onCreate() {
         super.onCreate()
         RefreshWorker.schedule(this)
+        // Las alarmas se borran si la app se cierra a la fuerza: las volvemos a programar.
+        runCatching { ClockTicker.schedule(this) }
     }
 }
 
@@ -50,7 +52,7 @@ object WidgetSync {
     suspend fun updateNow(context: Context) {
         _version.value = _version.value + 1
         val app = context.applicationContext
-        runCatching { ClockWidget().updateAll(app) }
+        runCatching { ClockTicker.updateAll(app) }
         runCatching { WeatherWidget().updateAll(app) }
         runCatching { BatteryWidget().updateAll(app) }
         runCatching { CalendarWidget().updateAll(app) }

@@ -2,26 +2,26 @@ package com.cristal.widgets.render
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import com.cristal.widgets.data.Note
 import com.cristal.widgets.data.Prefs
+import com.cristal.widgets.glass.Frame
 import com.cristal.widgets.glass.GlassRenderer
 
-/** Dónde quedó cada fila, para poner encima las zonas que se pueden tocar. */
-data class NotesLayout(
-    val headerHeight: Float,
-    val rowHeight: Float,
-    /** Índice original de la nota en cada fila visible; -1 = fila "+N más". */
-    val rows: List<Int>,
-)
-
-class NotesResult(val bitmap: Bitmap, val layout: NotesLayout)
-
+/**
+ * Notas tipo Recordatorios. En el widget real el encabezado y cada fila son imágenes
+ * separadas dentro de una lista desplazable, con zonas táctiles encima:
+ * círculo = marcar, texto = editar, ✕ = borrar.
+ */
 object NotesRender {
 
-    private const val P = 16f
-    const val HEADER = 44f
-    const val ROW = 32f
+    const val P = 14f
+    const val HEADER = 46f
+    const val ROW = 38f
+    const val TAP = 40f
+    /** Máximo de filas en el widget (Android limita el tamaño total de las imágenes). */
+    const val MAX_ROWS = 15
 
     /** Orden en pantalla: pendientes primero, luego las hechas (o se ocultan). */
     fun visibleOrder(notes: List<Note>, hideDone: Boolean): List<Int> {
@@ -30,43 +30,78 @@ object NotesRender {
         return pending + done
     }
 
-    fun render(context: Context, prefs: Prefs, w: Float, h: Float, notes: List<Note>): NotesResult {
-        val f = GlassRenderer.frame(context, w, h)
-        GlassRenderer.drawBackground(f, prefs.glassStyle())
+    /** Fondo de todo el widget (cristal o nada). */
+    fun background(context: Context, prefs: Prefs, w: Float, h: Float): Bitmap {
+        val f = GlassRenderer.frame(context, w, h, maxScale = 2.5f)
+        drawBackdrop(f, prefs, prefs.notes)
+        return f.bitmap
+    }
+
+    fun header(context: Context, prefs: Prefs, w: Float, notes: List<Note>): Bitmap {
+        val f = GlassRenderer.frame(context, w, HEADER, maxScale = 2.5f)
+        drawHeader(context, f, prefs, notes, 0f)
+        return f.bitmap
+    }
+
+    private fun drawHeader(context: Context, f: Frame, prefs: Prefs, notes: List<Note>, top: Float) {
         val ink = Ink.of(context, prefs.notes)
         val pt = Painter(f.canvas, ink)
-        val c = f.canvas
-
-        // ---- Encabezado ----
+        val w = f.widthDp
+        val base = top + 27f
+        val titleW = pt.text(prefs.notesTitle, P, base, ink.display, 18f, color = headerColor(ink), maxWidth = w - 2 * P - 70f)
         val pending = notes.count { !it.done }
-        val titleW = pt.text(prefs.notesTitle, P, P + 15f, ink.display, 17f, color = ink.accent, maxWidth = w - 2 * P - 60f)
-        if (pending > 0) pt.text(pending.toString(), P + titleW + 7f, P + 15f, ink.label(600), 15f, alpha = 0.5f)
-        Icons.plusCircle(c, w - P - 11f, P + 9f, 22f, ink.accent)
+        if (pending > 0) pt.text(pending.toString(), P + titleW + 8f, base, ink.label(600), 15f, alpha = 0.5f)
+        Icons.plusCircle(pt, w - P - 12f, top + 21f, 24f, headerColor(ink))
+    }
 
-        val order = visibleOrder(notes, prefs.notesHideDone)
-        if (order.isEmpty()) {
-            pt.text("Sin notas", w / 2f, h / 2f + 8f, ink.label(600), 15f, Align.CENTER, alpha = 0.8f)
-            pt.text("Toca + para añadir", w / 2f, h / 2f + 28f, ink.label(500), 12f, Align.CENTER, alpha = 0.55f)
-            return NotesResult(f.bitmap, NotesLayout(HEADER, ROW, emptyList()))
-        }
+    /** El color del encabezado es el acento; blanco puro = seguir el estilo del texto. */
+    private fun headerColor(ink: Ink): Int? = if ((ink.accent or 0xFF000000.toInt()) == 0xFFFFFFFF.toInt()) null else ink.accent
 
-        val fit = ((h - P + 6f - HEADER) / ROW).toInt().coerceAtLeast(1)
-        val rows: List<Int> = if (order.size <= fit) order else order.take(fit - 1) + (-1)
-        val sep = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pt.shapeColor(0.14f); strokeWidth = 0.6f }
+    fun row(context: Context, prefs: Prefs, w: Float, note: Note, last: Boolean): Bitmap {
+        val f = GlassRenderer.frame(context, w, ROW, maxScale = 2f)
+        drawRow(context, f, prefs, note, 0f, last)
+        return f.bitmap
+    }
+
+    private fun drawRow(context: Context, f: Frame, prefs: Prefs, note: Note, top: Float, last: Boolean) {
+        val ink = Ink.of(context, prefs.notes)
+        val pt = Painter(f.canvas, ink)
+        val w = f.widthDp
+        val mid = top + ROW / 2f
+        val accent = headerColor(ink) ?: 0xFF8E8E93.toInt()
+        Icons.checkCircle(pt, P + 9f, mid, 19f, note.done, accent)
         val textX = P + 28f
-
-        rows.forEachIndexed { i, index ->
-            val top = HEADER + i * ROW
-            val mid = top + ROW / 2f
-            if (index == -1) {
-                pt.text("+${order.size - (fit - 1)} más", textX, mid + 5f, ink.label(600), 13f, alpha = 0.55f)
-                return@forEachIndexed
-            }
-            val note = notes[index]
-            Icons.checkCircle(c, P + 9f, mid, 18f, note.done, ink.accent, pt.shapeColor(0.45f))
-            pt.text(note.text, textX, mid + 5f, ink.label(500), 14f, alpha = if (note.done) 0.45f else 1f, maxWidth = w - textX - P)
-            if (i < rows.size - 1) c.drawLine(textX, top + ROW, w - P, top + ROW, sep)
+        pt.text(note.text, textX, mid + 5f, ink.label(500), 14.5f, alpha = if (note.done) 0.45f else 1f, maxWidth = w - textX - TAP - 4f)
+        Icons.cross(pt, w - P - 8f, mid, 14f, alpha = 0.35f)
+        if (!last) {
+            val sep = Path().apply { addRect(RectF(textX, top + ROW - 0.5f, w - P, top + ROW), Path.Direction.CW) }
+            pt.shape(sep, alpha = 0.14f)
         }
-        return NotesResult(f.bitmap, NotesLayout(HEADER, ROW, rows))
+    }
+
+    fun emptyHint(context: Context, prefs: Prefs, w: Float): Bitmap {
+        val f = GlassRenderer.frame(context, w, 56f, maxScale = 2f)
+        val ink = Ink.of(context, prefs.notes)
+        val pt = Painter(f.canvas, ink)
+        pt.text("Sin notas", P, 22f, ink.label(600), 15f, alpha = 0.8f)
+        pt.text("Toca + para escribir una", P, 42f, ink.label(500), 12.5f, alpha = 0.55f)
+        return f.bitmap
+    }
+
+    /** Todo junto en una imagen, para la vista previa de la app. */
+    fun preview(context: Context, prefs: Prefs, w: Float, h: Float, notes: List<Note>): Bitmap {
+        val f = GlassRenderer.frame(context, w, h)
+        drawBackdrop(f, prefs, prefs.notes)
+        drawHeader(context, f, prefs, notes, 0f)
+        val order = visibleOrder(notes, prefs.notesHideDone)
+        val fit = ((h - HEADER - 6f) / ROW).toInt().coerceAtLeast(0)
+        order.take(fit).forEachIndexed { i, index ->
+            drawRow(context, f, prefs, notes[index], HEADER + i * ROW, i == minOf(fit, order.size) - 1)
+        }
+        if (order.isEmpty()) {
+            val ink = Ink.of(context, prefs.notes)
+            Painter(f.canvas, ink).text("Toca + para escribir una nota", P, HEADER + 22f, ink.label(500), 13f, alpha = 0.6f)
+        }
+        return f.bitmap
     }
 }

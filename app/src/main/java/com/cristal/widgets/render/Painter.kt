@@ -5,11 +5,15 @@ import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
+import com.cristal.widgets.data.Background
 import com.cristal.widgets.data.FontCatalog
 import com.cristal.widgets.data.TextMode
 import com.cristal.widgets.data.WidgetLook
@@ -24,11 +28,15 @@ class Ink(
     val color: Int,
     val scale: Float,
     val accent: Int,
+    /** Sin cristal detrás: una sombra suave ayuda a leer sobre cualquier fondo. */
+    val floating: Boolean,
+    val colorIcons: Boolean,
+    val heightScale: Float,
     private val context: Context,
 ) {
     val isGlass get() = mode == TextMode.GLASS
 
-    /** Fuente de los textos pequeños: la del sistema tipo iOS o la elegida si se pidió en todo. */
+    /** Fuente de los textos pequeños: la tipo iOS o la elegida si se pidió en todo. */
     fun label(weight: Int): Typeface =
         if (labelFamily != null) FontCatalog.typeface(context, labelFamily, weight)
         else FontCatalog.ui(context, weight)
@@ -44,6 +52,9 @@ class Ink(
             color = look.textColor,
             scale = look.textScale,
             accent = look.accent,
+            floating = look.background == Background.NONE,
+            colorIcons = look.colorIcons,
+            heightScale = look.heightScale,
             context = context,
         )
     }
@@ -51,7 +62,7 @@ class Ink(
 
 enum class Align { LEFT, CENTER, RIGHT }
 
-/** Dibuja texto en dp, en modo "cristal" o de color. */
+/** Dibuja texto y formas en dp, en modo "liquid glass" o de un color. */
 class Painter(val canvas: Canvas, val ink: Ink) {
 
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
@@ -68,8 +79,10 @@ class Painter(val canvas: Canvas, val ink: Ink) {
 
     /**
      * Dibuja [text] con su línea base en [baseline].
-     * @param alpha opacidad relativa (1 = texto principal, ~0.65 = secundario)
-     * @param color si se indica, usa este color sólido aunque el modo sea cristal (acentos).
+     * @param alpha opacidad relativa (1 = texto principal, ~0.6 = secundario)
+     * @param color color sólido fijo (acentos) aunque el modo sea cristal.
+     * @param stretch estira el texto hacia arriba desde la línea base (altura de los números).
+     * @param scaled false si [size] ya incluye el tamaño elegido por el usuario.
      * @return el ancho dibujado
      */
     fun text(
@@ -82,8 +95,10 @@ class Painter(val canvas: Canvas, val ink: Ink) {
         alpha: Float = 1f,
         maxWidth: Float = 0f,
         color: Int? = null,
+        stretch: Float = 1f,
+        scaled: Boolean = true,
     ): Float {
-        val p = paintFor(tf, size)
+        val p = paintFor(tf, if (scaled) size else size / ink.scale)
         val str = if (maxWidth > 0f) TextUtils.ellipsize(text, p, maxWidth, TextUtils.TruncateAt.END).toString() else text
         if (str.isEmpty()) return 0f
         val width = p.measureText(str)
@@ -92,55 +107,124 @@ class Painter(val canvas: Canvas, val ink: Ink) {
             Align.CENTER -> x - width / 2f
             Align.RIGHT -> x - width
         }
+        val path = Path()
+        p.getTextPath(str, 0, str.length, left, baseline, path)
+        if (stretch != 1f) {
+            path.transform(Matrix().apply { setScale(1f, stretch, left, baseline) })
+        }
         when {
-            color != null -> {
-                p.color = GlassRenderer.fade(color, alpha)
-                canvas.drawText(str, left, baseline, p)
-            }
-            ink.isGlass -> drawGlass(str, left, baseline, p, alpha)
-            else -> {
-                p.color = GlassRenderer.fade(ink.color, alpha)
-                canvas.drawText(str, left, baseline, p)
-            }
+            color != null -> solidShape(path, GlassRenderer.fade(color, alpha), p.textSize)
+            ink.isGlass -> glassShape(path, alpha, p.textSize)
+            else -> solidShape(path, GlassRenderer.fade(ink.color, alpha), p.textSize)
         }
         return width
     }
 
-    /** Texto de cristal: relleno escarchado, sombra suave y un filo de luz arriba. */
-    private fun drawGlass(str: String, x: Float, baseline: Float, p: TextPaint, alpha: Float) {
-        val size = p.textSize
-        val fm = p.fontMetrics
-        val top = baseline + fm.ascent * 0.72f
-        val bottom = baseline + fm.descent * 0.4f
-
-        val shadow = TextPaint(p)
-        shadow.color = GlassRenderer.withAlpha(Color.BLACK, 0.20f * alpha)
-        shadow.maskFilter = BlurMaskFilter(max(0.8f, size * 0.07f), BlurMaskFilter.Blur.NORMAL)
-        canvas.drawText(str, x, baseline + size * 0.025f, shadow)
-
-        val fill = TextPaint(p)
-        fill.shader = LinearGradient(
-            0f, top, 0f, bottom,
-            intArrayOf(white(0.97f * alpha), white(0.74f * alpha)),
-            null, Shader.TileMode.CLAMP,
-        )
-        canvas.drawText(str, x, baseline, fill)
-
-        if (size >= 20f) {
-            val rim = TextPaint(p)
-            rim.style = Paint.Style.STROKE
-            rim.strokeWidth = max(0.35f, size * 0.016f)
-            rim.shader = LinearGradient(
-                0f, top, 0f, bottom,
-                intArrayOf(white(0.95f * alpha), white(0.05f * alpha)),
-                null, Shader.TileMode.CLAMP,
-            )
-            canvas.drawText(str, x, baseline, rim)
+    /** Rellena una forma (iconos, barras) con el mismo estilo que el texto. */
+    fun shape(path: Path, alpha: Float = 1f, color: Int? = null) {
+        val b = RectF()
+        path.computeBounds(b, true)
+        val size = max(b.height(), b.width()).coerceAtLeast(1f)
+        when {
+            color != null -> solidShape(path, GlassRenderer.fade(color, alpha), size)
+            ink.isGlass -> glassShape(path, alpha, size)
+            else -> solidShape(path, GlassRenderer.fade(ink.color, alpha), size)
         }
     }
 
-    /** Color para formas (barras, iconos) que siguen el estilo del texto. */
+    private fun solidShape(path: Path, color: Int, size: Float) {
+        if (ink.floating) softShadow(path, size, 0.22f * (Color.alpha(color) / 255f))
+        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+    }
+
+    private fun softShadow(path: Path, size: Float, strength: Float) {
+        val sh = Paint(Paint.ANTI_ALIAS_FLAG)
+        sh.color = GlassRenderer.withAlpha(Color.BLACK, strength)
+        sh.maskFilter = BlurMaskFilter(max(0.8f, size * 0.07f), BlurMaskFilter.Blur.NORMAL)
+        canvas.save()
+        canvas.translate(0f, max(0.4f, size * 0.03f))
+        canvas.drawPath(path, sh)
+        canvas.restore()
+    }
+
+    /**
+     * Cristal líquido: cuerpo translúcido, filo de luz arriba, refracción abajo,
+     * un reflejo diagonal y una sombra suave. En tamaños pequeños se vuelve más
+     * opaco para que se pueda leer.
+     */
+    private fun glassShape(path: Path, alpha: Float, size: Float) {
+        val b = RectF()
+        path.computeBounds(b, true)
+        if (b.isEmpty) return
+        // 0 = texto pequeño (casi sólido), 1 = número grande (muy cristalino)
+        val t = ((size - 14f) / 46f).coerceIn(0f, 1f)
+        val bodyTop = lerp(0.95f, 0.46f, t) * alpha
+        val bodyBottom = lerp(0.80f, 0.16f, t) * alpha
+
+        // 1. Sombra suave
+        softShadow(path, size, (0.16f + 0.14f * t) * alpha)
+
+        // 2. Cuerpo translúcido
+        val body = Paint(Paint.ANTI_ALIAS_FLAG)
+        body.shader = LinearGradient(0f, b.top, 0f, b.bottom, white(bodyTop), white(bodyBottom), Shader.TileMode.CLAMP)
+        canvas.drawPath(path, body)
+
+        if (t > 0f) {
+            canvas.save()
+            canvas.clipPath(path)
+            // 3. Refracción: zona oscura a lo largo del borde inferior interno
+            val inner = Paint(Paint.ANTI_ALIAS_FLAG)
+            inner.style = Paint.Style.STROKE
+            inner.strokeWidth = size * 0.07f
+            inner.color = GlassRenderer.withAlpha(Color.BLACK, 0.16f * t * alpha)
+            inner.maskFilter = BlurMaskFilter(max(0.5f, size * 0.025f), BlurMaskFilter.Blur.NORMAL)
+            canvas.save()
+            canvas.translate(0f, -size * 0.035f)
+            canvas.drawPath(path, inner)
+            canvas.restore()
+
+            // 4. Brillo interior en los bordes de arriba
+            val spec = Paint(Paint.ANTI_ALIAS_FLAG)
+            spec.style = Paint.Style.STROKE
+            spec.strokeWidth = size * 0.05f
+            spec.color = white(0.55f * t * alpha)
+            spec.maskFilter = BlurMaskFilter(max(0.5f, size * 0.015f), BlurMaskFilter.Blur.NORMAL)
+            canvas.save()
+            canvas.translate(0f, size * 0.03f)
+            canvas.drawPath(path, spec)
+            canvas.restore()
+
+            // 5. Reflejo diagonal
+            val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
+            sheen.shader = LinearGradient(
+                b.left, b.top, b.left + b.height() * 1.2f, b.bottom,
+                intArrayOf(Color.TRANSPARENT, white(0.28f * t * alpha), Color.TRANSPARENT),
+                floatArrayOf(0.25f, 0.42f, 0.6f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(b, sheen)
+            canvas.restore()
+        }
+
+        // 6. Filo: brillante arriba, más tenue al centro y otra vez claro abajo (refracción)
+        if (size >= 12f) {
+            val rim = Paint(Paint.ANTI_ALIAS_FLAG)
+            rim.style = Paint.Style.STROKE
+            rim.strokeWidth = max(0.35f, size * 0.016f)
+            rim.strokeJoin = Paint.Join.ROUND
+            rim.shader = LinearGradient(
+                0f, b.top, 0f, b.bottom,
+                intArrayOf(white(0.95f * alpha), white(0.30f * alpha), white(0.65f * alpha)),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawPath(path, rim)
+        }
+    }
+
+    /** Color para trazos finos (separadores, pistas) que siguen el estilo del texto. */
     fun shapeColor(alpha: Float = 1f): Int = GlassRenderer.fade(ink.solid, if (ink.isGlass) alpha * 0.9f else alpha)
 
     private fun white(a: Float) = GlassRenderer.withAlpha(Color.WHITE, a)
+    private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 }

@@ -123,22 +123,5 @@ open(f"{D}/hand_second.xml", "w").write(vec(
     path(rrect(100, 14, 122, 2), orange) + "\n" + path(circle(100, 100, 3.5), orange)
     + "\n" + path(circle(100, 100, 1.4), "#FF1C1C1E")))
 
-for name, color in [("light", "black"), ("dark", "white")]:
-    open(f"{RES}/layout/rv_analog_{name}.xml", "w").write(f'''<?xml version="1.0" encoding="utf-8"?>
-<!-- Generado por tools/gen.py. La esfera se dibuja en la imagen de fondo; aquí sólo van las manecillas. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:padding="12dp">
-
-    <AnalogClock
-        android:id="@+id/analog"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:dial="@drawable/dial_empty"
-        android:hand_hour="@drawable/hand_hour_{color}"
-        android:hand_minute="@drawable/hand_minute_{color}"
-        android:hand_second="@drawable/hand_second" />
-</FrameLayout>
-''')
+# Los layouts del reloj analógico (rv_analog_*.xml) ahora se editan a mano: llevan la imagen de fondo.
 print(len(entries), "faces")

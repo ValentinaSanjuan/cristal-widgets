@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -44,7 +46,9 @@ import com.cristal.widgets.render.CalendarRender
 import com.cristal.widgets.render.ClockRender
 import com.cristal.widgets.render.NotesRender
 import com.cristal.widgets.render.WeatherRender
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -146,10 +150,13 @@ fun renderPreview(context: Context, prefs: Prefs, kind: WidgetKind, size: Previe
             sampleEvents()
         },
     )
-    WidgetKind.NOTES -> NotesRender.render(context, prefs, size.w, size.h, prefs.notes().ifEmpty { sampleNotes }).bitmap
+    WidgetKind.NOTES -> NotesRender.preview(context, prefs, size.w, size.h, prefs.notes().ifEmpty { sampleNotes })
 }
 
-/** Vista previa exacta: usa el mismo dibujo que el widget real. */
+/**
+ * Vista previa exacta: usa el mismo dibujo que el widget real. Se dibuja en segundo
+ * plano y mantiene la imagen anterior mientras tanto, para que mover un control sea fluido.
+ */
 @Composable
 fun WidgetPreview(kind: WidgetKind, size: PreviewSize, prefs: Prefs, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -165,15 +172,20 @@ fun WidgetPreview(kind: WidgetKind, size: PreviewSize, prefs: Prefs, modifier: M
         }
     }
     val tick = if (kind == WidgetKind.CLOCK) now / 1000 else 0L
-    val bitmap = remember(stamp, version, size, tick) {
-        renderPreview(context, prefs, kind, size, now).asImageBitmap()
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, stamp, version, size, tick) {
+        delay(12) // agrupa cambios muy seguidos (deslizadores)
+        value = withContext(Dispatchers.Default) {
+            runCatching { renderPreview(context, prefs, kind, size, System.currentTimeMillis()).asImageBitmap() }.getOrNull()
+        } ?: value
     }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val scale = min(1f, maxWidth.value / size.w)
-        Image(
-            bitmap,
-            contentDescription = kind.title,
-            modifier = Modifier.size((size.w * scale).dp, (size.h * scale).dp),
-        )
+        val boxModifier = Modifier.size((size.w * scale).dp, (size.h * scale).dp)
+        val current = bitmap
+        if (current != null) {
+            Image(current, contentDescription = kind.title, modifier = boxModifier)
+        } else {
+            Box(boxModifier)
+        }
     }
 }

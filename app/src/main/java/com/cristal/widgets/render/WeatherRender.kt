@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import com.cristal.widgets.data.Prefs
@@ -26,12 +27,12 @@ object WeatherRender {
     fun render(context: Context, prefs: Prefs, w: Float, h: Float, data: WeatherData?, city: String, message: String?): Bitmap {
         val f = GlassRenderer.frame(context, w, h)
         val sky = if (prefs.weatherSky && data != null) WeatherCodes.sky(data.code, data.isDay) else null
-        GlassRenderer.drawBackground(f, prefs.glassStyle(), sky)
+        drawBackdrop(f, prefs, prefs.weather, sky)
         val ink = Ink.of(context, prefs.weather)
         val pt = Painter(f.canvas, ink)
 
         if (data == null) {
-            Icons.weather(f.canvas, 2, true, w / 2f, h / 2f - 18f, 34f)
+            Icons.weather(pt, 2, true, w / 2f, h / 2f - 18f, 34f)
             pt.text(message ?: "Cargando…", w / 2f, h / 2f + 22f, ink.label(600), 13f, Align.CENTER, alpha = 0.85f, maxWidth = w - 2 * P)
             return f.bitmap
         }
@@ -53,7 +54,7 @@ object WeatherRender {
             // ---- Pequeño: icono, estado y máx/mín abajo ----
             val bottom = h - P
             if (h >= 140f) {
-                Icons.weather(f.canvas, data.code, data.isDay, P + 9f, bottom - 40f, 18f)
+                Icons.weather(pt, data.code, data.isDay, P + 9f, bottom - 40f, 18f)
                 pt.text(WeatherCodes.describe(data.code), P, bottom - 17f, semibold, 13f, maxWidth = w - 2 * P)
             }
             pt.text(hl, P, bottom - 1f, medium500, 13f, maxWidth = w - 2 * P)
@@ -62,7 +63,7 @@ object WeatherRender {
 
         // ---- Arriba a la derecha: icono, estado y máx/mín ----
         val right = w - P
-        Icons.weather(f.canvas, data.code, data.isDay, right - 10f, P + 9f, 20f)
+        Icons.weather(pt, data.code, data.isDay, right - 10f, P + 9f, 20f)
         pt.text(WeatherCodes.describe(data.code), right, P + 41f, semibold, 13f, Align.RIGHT, maxWidth = w * 0.45f)
         pt.text(hl, right, P + 58f, medium500, 13f, Align.RIGHT, maxWidth = w * 0.45f)
 
@@ -76,7 +77,7 @@ object WeatherRender {
                 val cx = P + colW * (i + 0.5f)
                 val label = if (i == 0) "Ahora" else hourLabel(hr.hour, prefs.clock24h)
                 pt.text(label, cx, hourlyBottom - 46f, semibold, 12f, Align.CENTER, alpha = 0.8f)
-                Icons.weather(f.canvas, hr.code, hr.isDay, cx, hourlyBottom - 25f, 20f)
+                Icons.weather(pt, hr.code, hr.isDay, cx, hourlyBottom - 25f, 20f)
                 pt.text("${hr.temp.roundToInt()}°", cx, hourlyBottom + 1f, medium500, 15f, Align.CENTER)
             }
         }
@@ -96,25 +97,30 @@ object WeatherRender {
             data.days.take(rows).forEachIndexed { i, day ->
                 val base = top + rowH * (i + 1) - 9f
                 pt.text(dayLabel(day.epochDay), P, base, semibold, 15f, maxWidth = w * 0.24f)
-                Icons.weather(f.canvas, day.code, true, w * 0.33f, base - 5f, 20f)
+                Icons.weather(pt, day.code, true, w * 0.33f, base - 5f, 20f)
                 pt.text("${day.min.roundToInt()}°", barL - 10f, base, medium500, 15f, Align.RIGHT, alpha = 0.6f)
                 pt.text("${day.max.roundToInt()}°", w - P, base, medium500, 15f, Align.RIGHT)
-                rangeBar(f.canvas, pt, barL, barR, base - 5f, lo, hi, day.min, day.max)
+                rangeBar(pt, barL, barR, base - 5f, lo, hi, day.min, day.max)
             }
         }
         return f.bitmap
     }
 
-    private fun rangeBar(c: android.graphics.Canvas, pt: Painter, l: Float, r: Float, cy: Float, lo: Double, hi: Double, min: Double, max: Double) {
-        val track = RectF(l, cy - 2f, r, cy + 2f)
-        c.drawRoundRect(track, 2f, 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pt.shapeColor(0.18f) })
+    private fun rangeBar(pt: Painter, l: Float, r: Float, cy: Float, lo: Double, hi: Double, min: Double, max: Double) {
+        val track = Path().apply { addRoundRect(RectF(l, cy - 2f, r, cy + 2f), 2f, 2f, Path.Direction.CW) }
+        pt.shape(track, alpha = 0.18f)
         val span = (hi - lo).takeIf { it > 0 } ?: 1.0
         val a = l + ((min - lo) / span * (r - l)).toFloat()
-        val b = l + ((max - lo) / span * (r - l)).toFloat()
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(l, 0f, r, 0f, intArrayOf(0xFF64D2FF.toInt(), 0xFFFFD60A.toInt(), 0xFFFF9F0A.toInt()), null, Shader.TileMode.CLAMP)
+        val b = (l + ((max - lo) / span * (r - l)).toFloat()).coerceAtLeast(a + 4f)
+        val bar = RectF(a, cy - 2f, b, cy + 2f)
+        if (pt.ink.colorIcons) {
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(l, 0f, r, 0f, intArrayOf(0xFF7DCFFF.toInt(), 0xFFFFD60A.toInt(), 0xFFFF9F0A.toInt()), null, Shader.TileMode.CLAMP)
+            }
+            pt.canvas.drawRoundRect(bar, 2f, 2f, fill)
+        } else {
+            pt.shape(Path().apply { addRoundRect(bar, 2f, 2f, Path.Direction.CW) }, alpha = 0.85f)
         }
-        c.drawRoundRect(RectF(a, cy - 2f, b.coerceAtLeast(a + 4f), cy + 2f), 2f, 2f, fill)
     }
 
     fun hourLabel(hour: Int, use24h: Boolean): String =

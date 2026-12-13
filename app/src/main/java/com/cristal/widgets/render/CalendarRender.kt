@@ -21,7 +21,7 @@ object CalendarRender {
     /** @param events null si no hay permiso para leer el calendario. */
     fun render(context: Context, prefs: Prefs, w: Float, h: Float, events: List<CalEvent>?): Bitmap {
         val f = GlassRenderer.frame(context, w, h)
-        GlassRenderer.drawBackground(f, prefs.glassStyle())
+        drawBackdrop(f, prefs, prefs.calendar)
         val ink = Ink.of(context, prefs.calendar)
         val pt = Painter(f.canvas, ink)
         val locale = Locale.getDefault()

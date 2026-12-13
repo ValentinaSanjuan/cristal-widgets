@@ -2,10 +2,15 @@ package com.cristal.widgets.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.graphics.Color as AColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,10 +35,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cristal.widgets.WidgetSync
+import com.cristal.widgets.data.Background
 import com.cristal.widgets.data.CalendarRepository
 import com.cristal.widgets.data.City
 import com.cristal.widgets.data.FontCatalog
@@ -64,6 +75,7 @@ import com.cristal.widgets.data.TextMode
 import com.cristal.widgets.data.WeatherRepository
 import com.cristal.widgets.data.WidgetKind
 import com.cristal.widgets.data.WidgetLook
+import com.cristal.widgets.widgets.ClockTicker
 import com.cristal.widgets.work.RefreshWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -85,23 +97,26 @@ fun DetailScreen(kind: WidgetKind, prefs: Prefs, onBack: () -> Unit) {
     val context = LocalContext.current
     var size by rememberSaveable { mutableStateOf(gallerySize(kind)) }
 
+    // Vista previa fija arriba: se ve cada cambio mientras bajas por las opciones.
+    val stageHeight by animateDpAsState(
+        if (size == PreviewSize.LARGE) 330.dp else 196.dp,
+        spring(dampingRatio = 0.85f, stiffness = 400f),
+        label = "alto",
+    )
     Column(Modifier.fillMaxSize().background(ios.background)) {
         TopBar(kind.title, "Widgets", onBack)
-        LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
-            item {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    WallpaperStage(
-                        prefs,
-                        height = if (size == PreviewSize.LARGE) 400.dp else 210.dp,
-                        photoVersion = photoVersion.intValue,
-                    ) {
-                        WidgetPreview(kind, size, prefs, Modifier.padding(16.dp))
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Segmented(PreviewSize.entries.map { it.label }, size.ordinal) { size = PreviewSize.entries[it] }
-                    if (canPinWidgets(context)) {
-                        Spacer(Modifier.height(14.dp))
-                        PillButton("Añadir a la pantalla de inicio") { pinWidget(context, kind) }
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp)) {
+            WallpaperStage(prefs, height = stageHeight, photoVersion = photoVersion.intValue) {
+                WidgetPreview(kind, size, prefs, Modifier.padding(14.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Segmented(PreviewSize.entries.map { it.label }, size.ordinal) { size = PreviewSize.entries[it] }
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 40.dp)) {
+            if (canPinWidgets(context)) {
+                item {
+                    PillButton("Añadir a la pantalla de inicio", Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        pinWidget(context, kind)
                     }
                 }
             }
@@ -115,16 +130,31 @@ fun DetailScreen(kind: WidgetKind, prefs: Prefs, onBack: () -> Unit) {
                 }
             }
             item { TypographyGroup(kind, prefs.look(kind)) }
-            item { TextColorGroup(prefs.look(kind)) }
-            if (kind == WidgetKind.CALENDAR || kind == WidgetKind.NOTES) {
+            item { TextColorGroup(kind, prefs.look(kind)) }
+            item { BackgroundGroup(prefs.look(kind)) }
+            if (kind == WidgetKind.CALENDAR) {
                 item {
-                    Group(header = "Color de acento") {
-                        SwatchRow(ACCENTS, prefs.look(kind).accent) { prefs.look(kind).accent = it }
+                    Group(header = "Color de acento", footer = "Para el día de la semana y el círculo de hoy.") {
+                        SwatchRow(ACCENTS, prefs.calendar.accent) { prefs.calendar.accent = it }
                     }
                 }
             }
             item { Spacer(Modifier.navigationBarsPadding()) }
         }
+    }
+}
+
+@Composable
+private fun BackgroundGroup(look: WidgetLook) {
+    Group(
+        header = "Fondo",
+        footer = if (look.background == Background.NONE) {
+            "Sin fondo: sólo se ven las letras e iconos, en cristal líquido o del color que elijas."
+        } else {
+            "El aspecto del cristal se cambia en Inicio › Cristal y se aplica a todos los widgets."
+        },
+    ) {
+        SegmentedCell(listOf("Cristal", "Transparente"), look.background, title = "Detrás del widget") { look.background = it }
     }
 }
 
@@ -212,12 +242,12 @@ private fun FontCard(family: FontFamilyDef, sample: String, selected: Boolean, o
 }
 
 @Composable
-private fun TextColorGroup(look: WidgetLook) {
+private fun TextColorGroup(kind: WidgetKind, look: WidgetLook) {
     var hue by remember(look) { mutableFloatStateOf(hueOf(look.textColor)) }
     val glass = look.textMode == TextMode.GLASS
     Group(
         header = "Texto",
-        footer = if (glass) "Cristal: texto translúcido con brillo y sombra suave, como en iOS." else null,
+        footer = if (glass) "Cristal líquido: letras translúcidas con filo de luz, reflejo y sombra suave." else null,
     ) {
         SegmentedCell(listOf("Cristal", "Color"), look.textMode, title = "Estilo") { look.textMode = it }
         AnimatedVisibility(!glass) {
@@ -235,6 +265,16 @@ private fun TextColorGroup(look: WidgetLook) {
         SliderCell("Tamaño", look.textScale, 0.7f..1.4f, "${(look.textScale * 100).roundToInt()} %") {
             look.textScale = it
         }
+        if (kind == WidgetKind.CLOCK) {
+            Separator()
+            SliderCell("Altura de los números", look.heightScale, 0.8f..2f, "${(look.heightScale * 100).roundToInt()} %") {
+                look.heightScale = it
+            }
+        }
+        if (kind == WidgetKind.WEATHER) {
+            Separator()
+            ToggleCell("Iconos a color", look.colorIcons, subtitle = "Si no, tienen el mismo estilo que el texto") { look.colorIcons = it }
+        }
     }
 }
 
@@ -250,7 +290,28 @@ fun hueOf(color: Int): Float {
 
 @Composable
 private fun ClockOptions(prefs: Prefs) {
+    val ios = LocalIos.current
+    val context = LocalContext.current
     val analog = prefs.clockStyle == 1
+    // Se vuelve a comprobar al volver de Ajustes del sistema.
+    var exact by remember { mutableStateOf(ClockTicker.exactAllowed(context)) }
+    LifecycleResumeEffectCompat { exact = ClockTicker.exactAllowed(context) }
+
+    if (!analog && !exact) {
+        Group(
+            header = "Tu fuente en el reloj",
+            footer = "Para dibujar la hora con tu fuente, Android debe dejar que el widget se actualice al empezar cada minuto. Mientras tanto se usa la fuente del sistema.",
+        ) {
+            Cell("Permitir alarmas y recordatorios", titleColor = ios.accent, onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+                    )
+                }
+            })
+        }
+    }
+
     Group(
         header = "Reloj",
         footer = if (analog) "En Android 12 o superior el reloj analógico también muestra el segundero." else null,
@@ -265,9 +326,24 @@ private fun ClockOptions(prefs: Prefs) {
             SegmentedCell(listOf("Centrada", "Izquierda"), prefs.clockAlign, title = "Alineación") { prefs.clockAlign = it }
             Separator()
             ToggleCell("Formato 24 horas", prefs.clock24h) { prefs.clock24h = it }
-            Separator()
-            ToggleCell("Mostrar segundos", prefs.clockSeconds, subtitle = "Gasta un poco más de batería") { prefs.clockSeconds = it }
+            if (!exact) {
+                Separator()
+                ToggleCell("Mostrar segundos", prefs.clockSeconds, subtitle = "Sólo con la fuente del sistema") { prefs.clockSeconds = it }
+            }
         }
+    }
+}
+
+/** Ejecuta [block] cada vez que la pantalla vuelve a estar visible. */
+@Composable
+private fun LifecycleResumeEffectCompat(block: () -> Unit) {
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) block()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
     }
 }
 
@@ -408,6 +484,10 @@ private fun CalendarOptions(prefs: Prefs) {
     }
 }
 
+private val HEADER_COLORS = listOf(
+    0xFFFFFFFF, 0xFFFF9F0A, 0xFFFFD60A, 0xFF30D158, 0xFF64D2FF, 0xFF0A84FF, 0xFF5E5CE6, 0xFFBF5AF2, 0xFFFF375F, 0xFFFF453A,
+).map { it.toInt() }
+
 @Composable
 private fun NotesOptions(prefs: Prefs) {
     val ios = LocalIos.current
@@ -415,10 +495,26 @@ private fun NotesOptions(prefs: Prefs) {
     var localRev by remember { mutableIntStateOf(0) }
     val notes = remember(version, localRev) { prefs.notes() }
     var input by remember { mutableStateOf("") }
+    var hue by remember { mutableFloatStateOf(hueOf(prefs.notes.accent)) }
 
     fun save(list: List<Note>) {
         prefs.saveNotes(list)
         localRev++
+    }
+
+    Group(
+        header = "Color del encabezado",
+        footer = "Blanco = el mismo estilo que el texto (cristal o tu color).",
+    ) {
+        SwatchRow(HEADER_COLORS, prefs.notes.accent) {
+            prefs.notes.accent = it
+            hue = hueOf(it)
+        }
+        Separator()
+        HueCell(hue) {
+            hue = it
+            prefs.notes.accent = AColor.HSVToColor(floatArrayOf(it, 0.6f, 1f))
+        }
     }
 
     Group(header = "Lista") {
@@ -429,31 +525,29 @@ private fun NotesOptions(prefs: Prefs) {
 
     Group(
         header = "Notas (${notes.count { !it.done }} pendientes)",
-        footer = "En el widget, toca una nota para marcarla y el + para volver aquí.",
+        footer = "Desliza una nota hacia un lado para borrarla. En el widget: toca el círculo para marcarla, el texto para editarla, la ✕ para borrarla y el + para escribir una nueva, sin abrir la app.",
     ) {
         notes.forEachIndexed { i, note ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(start = 14.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CheckDot(note.done, prefs.notes.accent) {
-                    save(notes.toMutableList().also { it[i] = note.copy(done = !note.done) })
+            key(i, notes.size) {
+                SwipeToDeleteRow(onDelete = { save(notes.toMutableList().also { it.removeAt(i) }) }) {
+                    Row(
+                        Modifier.fillMaxWidth().background(ios.group).heightIn(min = 48.dp).padding(start = 14.dp, end = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CheckDot(note.done, if ((prefs.notes.accent or 0xFF000000.toInt()) == 0xFFFFFFFF.toInt()) 0xFF8E8E93.toInt() else prefs.notes.accent) {
+                            save(notes.toMutableList().also { it[i] = note.copy(done = !note.done) })
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        BasicTextField(
+                            value = note.text,
+                            onValueChange = { text -> save(notes.toMutableList().also { it[i] = note.copy(text = text) }) },
+                            textStyle = IosType.body.copy(color = if (note.done) ios.secondary else ios.label),
+                            cursorBrush = SolidColor(ios.accent),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-                BasicTextField(
-                    value = note.text,
-                    onValueChange = { text -> save(notes.toMutableList().also { it[i] = note.copy(text = text) }) },
-                    textStyle = IosType.body.copy(color = if (note.done) ios.secondary else ios.label),
-                    cursorBrush = SolidColor(ios.accent),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).clickable {
-                        save(notes.toMutableList().also { it.removeAt(i) })
-                    },
-                    contentAlignment = Alignment.Center,
-                ) { Text("✕", style = IosType.footnote, color = ios.tertiary) }
             }
             Separator(52.dp)
         }
@@ -474,6 +568,33 @@ private fun NotesOptions(prefs: Prefs) {
             Cell("Borrar las completadas", titleColor = ios.red, onClick = { save(notes.filterNot { it.done }) })
         }
     }
+}
+
+/** Fila que se borra al deslizarla hacia cualquier lado. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToDeleteRow(onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val ios = LocalIos.current
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value != SwipeToDismissBoxValue.Settled) {
+                onDelete()
+                true
+            } else {
+                false
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = state,
+        backgroundContent = {
+            val toEnd = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Box(
+                Modifier.fillMaxSize().background(ios.red).padding(horizontal = 20.dp),
+                contentAlignment = if (toEnd) Alignment.CenterStart else Alignment.CenterEnd,
+            ) { Text("Borrar", style = IosType.headline, color = Color.White) }
+        },
+    ) { content() }
 }
 
 @Composable
